@@ -2,7 +2,6 @@ import { describe, expect, test, vi } from "vitest";
 
 import {
   provisionPhotonProject,
-  registerPhotonWebhook,
   usePhotonProject,
   validatePhotonPhoneNumber,
 } from "./photon-management.js";
@@ -85,34 +84,6 @@ describe("Photon management provisioning", () => {
       assignedPhoneNumber: "+15550000000",
     });
     expect(fetch).toHaveBeenCalledOnce();
-  });
-
-  test("registers the Connect URL and returns the one-time secret", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
-      response({
-        succeed: true,
-        data: { id: "webhook-id", signingSecret: "webhook-secret" },
-      }),
-    );
-
-    await expect(
-      registerPhotonWebhook({
-        projectId: "project-id",
-        projectSecret: "project-secret",
-        webhookUrl: "https://connect.vercel.com/trigger/scl_123",
-        deps: { fetch },
-      }),
-    ).resolves.toBe("webhook-secret");
-
-    expect(fetch).toHaveBeenCalledWith(
-      "https://spectrum.photon.codes/projects/project-id/webhooks/",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({
-          webhookUrl: "https://connect.vercel.com/trigger/scl_123",
-        }),
-      }),
-    );
   });
 
   test.each([

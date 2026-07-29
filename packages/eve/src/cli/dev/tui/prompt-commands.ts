@@ -1,8 +1,4 @@
-<<<<<<< HEAD
 export type PromptCommandExtensionName = "model" | "add" | "deploy" | "vc:install" | "vc:login";
-=======
-export type PromptCommandExtensionName = "model" | "connect" | "deploy" | "vc:install" | "vc:login";
->>>>>>> d4584c90 (feat(eve): add guided Photon setup)
 
 type PromptCommandTarget = "local" | "remote";
 
@@ -96,19 +92,11 @@ const PROMPT_COMMAND_DEFINITIONS = [
     targets: ["local", "remote"],
   },
   {
-<<<<<<< HEAD
     name: "add",
     aliases: [],
     description: "Browse and add registry integrations",
     takesArgument: false,
     build: () => ({ type: "extension", name: "add", argument: "" }),
-=======
-    name: "connect",
-    aliases: [],
-    description: "Add an MCP server through Vercel Connect",
-    takesArgument: false,
-    build: () => ({ type: "extension", name: "connect", argument: "" }),
->>>>>>> d4584c90 (feat(eve): add guided Photon setup)
     targets: ["local"],
   },
   {

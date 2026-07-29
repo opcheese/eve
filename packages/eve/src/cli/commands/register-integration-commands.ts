@@ -17,9 +17,10 @@ export function registerIntegrationCommands(input: {
 
   integration
     .command("setup <kind>")
-    .action(async (kind: string) => {
+    .option("-y, --yes")
+    .action(async (kind: string, options: { yes?: boolean }) => {
       const { runIntegrationSetupCommand } = await import("./integration-setup.js");
-      await runIntegrationSetupCommand(logger, appRoot, kind);
+      await runIntegrationSetupCommand(logger, appRoot, kind, { yes: options.yes });
     });
 
   integration

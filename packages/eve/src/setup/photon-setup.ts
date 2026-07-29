@@ -1,12 +1,10 @@
 import { join } from "node:path";
 
 import { text } from "./ask.js";
-import { appendEnv } from "./append-env.js";
 import type { PhotonSetupIntegration } from "./photon-setup-integration.js";
 import { provisionPhotonConnector } from "./photon-connect.js";
 import {
   provisionPhotonProject,
-  registerPhotonWebhook,
   usePhotonProject,
   validatePhotonPhoneNumber,
   type PhotonManagedProject,
@@ -20,14 +18,11 @@ import { linkProject, pickProject, pickTeam } from "./vercel-project.js";
 import { createPromptCommandOutput } from "./cli/index.js";
 
 interface PhotonSetupPlan {
-  credentials: "vercel-connect" | "environment";
   photonProject: "create" | { projectId: string; projectSecret: string };
   photonProjectName?: string;
-  webhookBaseUrl?: string;
 }
 
 export interface PhotonSetupDeps {
-  appendEnv: typeof appendEnv;
   deriveConnectorSlug: typeof deriveSlackConnectorSlug;
   linkProject: typeof linkProject;
   openUrl: typeof openUrl;
@@ -36,13 +31,11 @@ export interface PhotonSetupDeps {
   provisionConnector: typeof provisionPhotonConnector;
   provisionProject: typeof provisionPhotonProject;
   readProjectLink: typeof readProjectLink;
-  registerWebhook: typeof registerPhotonWebhook;
   useProject: typeof usePhotonProject;
   writeTextFile: typeof writeTextFile;
 }
 
 const defaultDeps: PhotonSetupDeps = {
-  appendEnv,
   deriveConnectorSlug: deriveSlackConnectorSlug,
   linkProject,
   openUrl,
@@ -51,7 +44,6 @@ const defaultDeps: PhotonSetupDeps = {
   provisionConnector: provisionPhotonConnector,
   provisionProject: provisionPhotonProject,
   readProjectLink,
-  registerWebhook: registerPhotonWebhook,
   useProject: usePhotonProject,
   writeTextFile,
 };
@@ -65,21 +57,6 @@ export default photonChannel({
 });
 `;
 }
-
-const PORTABLE_TEMPLATE = `import { photonChannel } from "eve/channels/photon";
-
-async function photonCredentials() {
-  const projectId = process.env.IMESSAGE_PROJECT_ID;
-  const projectSecret = process.env.IMESSAGE_PROJECT_SECRET;
-  if (!projectId || !projectSecret) throw new Error("Photon project credentials are required.");
-  return { projectId, projectSecret };
-}
-
-export default photonChannel({
-  credentials: photonCredentials,
-  webhookSecret: process.env.IMESSAGE_WEBHOOK_SECRET,
-});
-`;
 
 async function choosePhotonProject(
   context: Parameters<PhotonSetupIntegration["setup"]>[0],
@@ -143,46 +120,12 @@ async function chooseSetupPlan(
   context: Parameters<PhotonSetupIntegration["setup"]>[0],
 ): Promise<PhotonSetupPlan | "cancelled"> {
   try {
-    const photon = await choosePhotonProject(context);
-    if (context.environment.vercel.kind === "available") {
-      return { credentials: "vercel-connect", ...photon };
+    if (context.environment.vercel.kind === "unavailable") {
+      throw new Error(
+        "Guided Photon setup requires Vercel Connect. Configure Photon manually for another host; see https://eve.dev/docs/channels/photon.",
+      );
     }
-    const destination = await context.ui.prompter.select<"vercel" | "portable">({
-      message: "Where will this iMessage agent run?",
-      options: [
-        { value: "vercel", label: "Vercel", hint: "Set up Vercel Connect and deploy" },
-        {
-          value: "portable",
-          label: "Another host",
-          hint: "Use environment variables and your public URL",
-        },
-      ],
-    });
-    if (destination === "vercel") return { credentials: "vercel-connect", ...photon };
-
-    const webhookBaseUrl = await context.ui.asker.ask(
-      text({
-        key: "photon-webhook-base-url",
-        message: "Public HTTPS URL for your deployed agent",
-        placeholder: "https://agent.example.com",
-        required: true,
-        validate(value) {
-          try {
-            const url = new URL(value.trim());
-            return url.protocol === "https:" && url.pathname === "/" && !url.search && !url.hash
-              ? null
-              : "Enter an HTTPS origin without a path, for example https://agent.example.com";
-          } catch {
-            return "Enter an HTTPS origin, for example https://agent.example.com";
-          }
-        },
-      }),
-    );
-    return {
-      credentials: "environment",
-      webhookBaseUrl: webhookBaseUrl.trim().replace(/\/$/, ""),
-      ...photon,
-    };
+    return choosePhotonProject(context);
   } catch (error) {
     if (error instanceof WizardCancelledError) return "cancelled";
     throw error;
@@ -256,38 +199,19 @@ async function setupPhoton(
   const managedProject = await resolvePhotonProject(context, plan, phoneNumber, deps);
   try {
     const channelPath = join(projectRoot, "agent/channels/photon.ts");
-    if (plan.credentials === "vercel-connect") {
-      const slug = await deps.deriveConnectorSlug(projectRoot, context.state.agentName);
-      const project = await ensureVercelProject(context, projectRoot, slug, deps);
-      const connector = await deps.provisionConnector({
-        credentials: managedProject,
-        log: context.ui.prompter.log,
-        project,
-        projectRoot,
-        slug,
-        signal: context.signal,
-      });
-      await deps.writeTextFile(channelPath, connectTemplate(connector.uid), {
-        force: context.force,
-      });
-    } else {
-      const webhookUrl = `${plan.webhookBaseUrl}/eve/v1/photon`;
-      const webhookSecret = await deps.registerWebhook({
-        projectId: managedProject.projectId,
-        projectSecret: managedProject.projectSecret,
-        webhookUrl,
-      });
-      await deps.appendEnv(join(projectRoot, ".env.local"), {
-        IMESSAGE_PROJECT_ID: managedProject.projectId,
-        IMESSAGE_PROJECT_SECRET: managedProject.projectSecret,
-        IMESSAGE_WEBHOOK_SECRET: webhookSecret,
-      });
-      await deps.writeTextFile(channelPath, PORTABLE_TEMPLATE, { force: context.force });
-      context.ui.nextSteps([
-        "Copy IMESSAGE_PROJECT_ID, IMESSAGE_PROJECT_SECRET, and IMESSAGE_WEBHOOK_SECRET from .env.local into your host's encrypted environment variables.",
-        "Deploy the agent at the public URL you provided. Photon is already configured to send signed webhooks to /eve/v1/photon.",
-      ]);
-    }
+    const slug = await deps.deriveConnectorSlug(projectRoot, context.state.agentName);
+    const project = await ensureVercelProject(context, projectRoot, slug, deps);
+    const connector = await deps.provisionConnector({
+      credentials: managedProject,
+      log: context.ui.prompter.log,
+      project,
+      projectRoot,
+      slug,
+      signal: context.signal,
+    });
+    await deps.writeTextFile(channelPath, connectTemplate(connector.uid), {
+      force: context.force,
+    });
     context.ui.prompter.log.success("Scaffolded channel: photon");
     if (managedProject.assignedPhoneNumber !== undefined) {
       context.ui.prompter.note(managedProject.assignedPhoneNumber, "Text your agent", {

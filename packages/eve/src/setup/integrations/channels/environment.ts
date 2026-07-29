@@ -1,15 +1,15 @@
 import type { ProjectResolution } from "../../project-resolution.js";
 import type { VercelAuthStatus } from "../../vercel-project.js";
 
-/** Read-only hosting facts available to Photon-owned setup hooks. */
-export interface PhotonSetupEnvironment {
+/** Read-only hosting facts available to channel-owned setup hooks. */
+export interface ChannelSetupEnvironment {
   vercel:
     | { kind: "available"; project: ProjectResolution }
     | { kind: "unavailable"; reason: Exclude<VercelAuthStatus, "authenticated"> };
 }
 
 /** Describes the result of the read-only Vercel capability probe. */
-export function describePhotonSetupEnvironment(environment: PhotonSetupEnvironment): string {
+export function describeChannelSetupEnvironment(environment: ChannelSetupEnvironment): string {
   if (environment.vercel.kind === "available") {
     switch (environment.vercel.project.kind) {
       case "deployed":
@@ -22,19 +22,27 @@ export function describePhotonSetupEnvironment(environment: PhotonSetupEnvironme
   }
   switch (environment.vercel.reason) {
     case "logged-out":
+<<<<<<< HEAD
       return "No authenticated Vercel account found; choose Vercel Connect or portable credentials.";
     case "cli-missing":
       return "Vercel CLI not found; choose Vercel Connect or portable credentials.";
     case "unavailable":
       return "Could not verify the Vercel account; choose Vercel Connect or portable credentials.";
+=======
+      return "No authenticated Vercel account found; using portable channel setup.";
+    case "cli-missing":
+      return "Vercel CLI not found; using portable channel setup.";
+    case "unavailable":
+      return "Could not verify the Vercel account; using portable channel setup.";
+>>>>>>> 98c81ace (fix(eve): resolve Photon setup rebase conflicts)
   }
 }
 
-/** Builds Photon setup facts from the independent Vercel probes. */
-export function photonSetupEnvironment(
+/** Builds channel setup facts from the independent Vercel probes. */
+export function channelSetupEnvironment(
   authStatus: VercelAuthStatus,
   project: ProjectResolution,
-): PhotonSetupEnvironment {
+): ChannelSetupEnvironment {
   return authStatus === "authenticated"
     ? { vercel: { kind: "available", project } }
     : { vercel: { kind: "unavailable", reason: authStatus } };

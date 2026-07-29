@@ -4,8 +4,11 @@ description: Connect an eve agent to iMessage through Photon.
 ---
 
 Use `photonChannel` to receive and reply to iMessages through a Photon project.
-With Vercel Connect, the channel resolves credentials lazily when the adapter
-first initializes:
+
+For Vercel deployments, run `eve add channel/photon`. It creates or uses a
+Photon project, registers your phone number, creates a Vercel Connect
+connector, and configures Photon’s webhook through Connect. The channel resolves
+credentials lazily when the adapter first initializes:
 
 ```ts title="agent/channels/photon.ts"
 import { connectPhotonCredentials } from "@vercel/connect/eve";
@@ -37,6 +40,35 @@ export default photonChannel({
 ```
 
 Set `route` to override the webhook path or `webhookVerifier` to use a different
-trusted-forwarder verifier. For direct Photon webhooks, pass `webhookSecret` or
-set `IMESSAGE_WEBHOOK_SECRET`; the signing secret takes precedence over the
-default OIDC verifier.
+trusted-forwarder verifier.
+
+## Other hosts
+
+For a host without Vercel Connect, configure Photon manually:
+
+1. Create a Photon iMessage project and register the phone number that will send
+   and receive messages.
+2. Create a Photon webhook for your public `https://…/eve/v1/photon` URL and
+   save its signing secret.
+3. Set `IMESSAGE_PROJECT_ID`, `IMESSAGE_PROJECT_SECRET`, and
+   `IMESSAGE_WEBHOOK_SECRET` in the host’s encrypted environment variables.
+
+Then configure the channel with lazy environment-backed credentials:
+
+```ts title="agent/channels/photon.ts"
+import { photonChannel } from "eve/channels/photon";
+
+export default photonChannel({
+  async credentials() {
+    const projectId = process.env.IMESSAGE_PROJECT_ID;
+    const projectSecret = process.env.IMESSAGE_PROJECT_SECRET;
+    if (!projectId || !projectSecret) throw new Error("Photon project credentials are required.");
+    return { projectId, projectSecret };
+  },
+  webhookSecret: process.env.IMESSAGE_WEBHOOK_SECRET,
+});
+```
+
+For direct Photon webhooks, pass `webhookSecret` or set
+`IMESSAGE_WEBHOOK_SECRET`; the signing secret takes precedence over the default
+OIDC verifier.

@@ -30,6 +30,7 @@ describe("parseIntegrationSetupInvocation", () => {
         args: ["integration", "setup", "photon", "--yes"],
       }),
     ).toEqual({ kind: "channel", channel: "photon", yes: true });
+<<<<<<< HEAD
   });
 
   it("parses connection setup invocations", () => {
@@ -39,14 +40,20 @@ describe("parseIntegrationSetupInvocation", () => {
         args: ["integration", "connect", "linear", "mcp.linear.app"],
       }),
     ).toEqual({ kind: "connection", slug: "linear", service: "mcp.linear.app" });
+=======
+>>>>>>> 89831392 (fix(eve): resolve Photon setup rebase conflicts)
   });
 
   it("rejects commands and flags outside the trusted grammar", () => {
     expect(
+<<<<<<< HEAD
       parseIntegrationSetupInvocation({
         command: "sh",
         args: ["integration", "setup", "photon"],
       }),
+=======
+      parseIntegrationSetupInvocation({ command: "sh", args: ["integration", "setup", "photon"] }),
+>>>>>>> 89831392 (fix(eve): resolve Photon setup rebase conflicts)
     ).toBeUndefined();
     expect(
       parseIntegrationSetupInvocation({

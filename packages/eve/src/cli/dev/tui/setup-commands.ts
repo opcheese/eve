@@ -1,8 +1,4 @@
 import { HumanActionRequiredError } from "#setup/human-action.js";
-<<<<<<< HEAD
-=======
-import { runConnectionsFlow } from "#setup/flows/connections.js";
->>>>>>> d4584c90 (feat(eve): add guided Photon setup)
 import { runDeployFlow } from "#setup/flows/deploy.js";
 import {
   runInstallVercelCliFlow,
@@ -11,10 +7,7 @@ import {
 import { runLoginFlow, type LoginFlowResult } from "#setup/flows/login.js";
 import { runModelFlow, type ModelProviderOutcome } from "#setup/flows/model.js";
 import { runProviderFlow, type ProviderPicker } from "#setup/flows/provider.js";
-<<<<<<< HEAD
 import { runRegistryFlow } from "#setup/flows/registry.js";
-=======
->>>>>>> d4584c90 (feat(eve): add guided Photon setup)
 import type { Prompter } from "#setup/prompter.js";
 import { WizardCancelledError } from "#setup/step.js";
 
@@ -34,11 +27,7 @@ export const SETUP_FLOW_CONFIG = {
   "vc:install": { title: "Install the Vercel CLI", indicator: "pulse" },
   "vc:login": { title: "Log in to Vercel", indicator: "pulse" },
   model: { title: "Configure the agent model", indicator: "pulse" },
-<<<<<<< HEAD
   add: { title: "Add to your agent", indicator: "pulse" },
-=======
-  connect: { title: "Agent connections", indicator: "pulse" },
->>>>>>> d4584c90 (feat(eve): add guided Photon setup)
   deploy: { title: "Deploy to Vercel", indicator: "spinner" },
 } satisfies Record<TuiSetupCommand, { title: string; indicator: SetupFlowIndicator }>;
 
@@ -70,11 +59,7 @@ export interface TuiSetupFlows {
   runInstallVercelCliFlow: typeof runInstallVercelCliFlow;
   runLoginFlow: typeof runLoginFlow;
   runModelFlow: typeof runModelFlow;
-<<<<<<< HEAD
   runRegistryFlow: typeof runRegistryFlow;
-=======
-  runConnectionsFlow: typeof runConnectionsFlow;
->>>>>>> d4584c90 (feat(eve): add guided Photon setup)
   runDeployFlow: typeof runDeployFlow;
 }
 
@@ -134,11 +119,7 @@ function muteableRenderer(
 }
 
 /**
-<<<<<<< HEAD
  * Runs one TUI setup command (/model, /add, /deploy) over the
-=======
- * Runs one TUI setup command (/model, /connect, /deploy) over the
->>>>>>> d4584c90 (feat(eve): add guided Photon setup)
  * shared setup flows, asking through the TUI's own bordered panel. Never throws:
  * every outcome — done, cancelled, failed — folds into the returned command
  * result. Ctrl-C or Esc on the working indicator (no question open) aborts the
@@ -187,11 +168,7 @@ async function executeSetupCommand(
     runInstallVercelCliFlow,
     runLoginFlow,
     runModelFlow,
-<<<<<<< HEAD
     runRegistryFlow,
-=======
-    runConnectionsFlow,
->>>>>>> d4584c90 (feat(eve): add guided Photon setup)
     runDeployFlow,
     ...input.flows,
   };
@@ -250,7 +227,6 @@ async function executeSetupCommand(
         }
         return outcome;
       }
-<<<<<<< HEAD
       case "add": {
         const result = await flows.runRegistryFlow({ appRoot, prompter, signal });
         if (result.kind === "cancelled") {
@@ -262,46 +238,6 @@ async function executeSetupCommand(
             tone: "success",
             preserveFlowDiagnostics: true,
           };
-=======
-      case "connect": {
-        const result = await flows.runConnectionsFlow({
-          appRoot,
-          prompter,
-          signal,
-          disabledConnectionReasons: input.disabledConnectionReasons,
-        });
-        switch (result.kind) {
-          case "cancelled":
-            return {
-              message: "/connect dismissed.",
-              preserveFlowDiagnostics: true,
-              effect: { kind: "model-access-changed" },
-            };
-          case "failed":
-            return {
-              message:
-                result.addedConnections.length === 0
-                  ? `/connect failed: ${result.message}`
-                  : `Connection files changed, but /connect failed: ${result.message}`,
-              preserveFlowDiagnostics: true,
-              effect:
-                result.addedConnections.length === 0
-                  ? { kind: "model-access-changed" }
-                  : { kind: "connection-added" },
-            };
-          case "done":
-            return {
-              message:
-                result.addedConnections.length === 0
-                  ? "No connections added."
-                  : `Connections added: ${result.addedConnections.join(", ")}.`,
-              preserveFlowDiagnostics: true,
-              effect:
-                result.addedConnections.length === 0
-                  ? { kind: "model-access-changed" }
-                  : { kind: "connection-added" },
-            };
->>>>>>> d4584c90 (feat(eve): add guided Photon setup)
         }
         return { message: "No registry items added.", preserveFlowDiagnostics: true };
       }
@@ -442,14 +378,9 @@ function vercelCliUpgradeFailureMessage(command: string, reason?: string): strin
 
 /**
  * Translates a Vercel {@link HumanActionRequiredError} into the in-TUI routing
-<<<<<<< HEAD
  * message, or `undefined` for anything else. One translator so every path that
  * can surface a provisioning action, routing login, forbidden-scope, and CLI
  * recovery actions the same way rather than
-=======
- * message, or `undefined` for anything else. The command catch uses one
- * translator for login, forbidden-scope, and CLI recovery actions rather than
->>>>>>> d4584c90 (feat(eve): add guided Photon setup)
  * leaking the raw error text.
  */
 function vercelActionOutcome(error: unknown, command: string): TuiSetupCommandResult | undefined {
