@@ -139,7 +139,11 @@ export async function dispatchRuntimeActionsStep(input: {
 
   try {
     for (const action of batch.actions) {
-      const agentId = typeof action.input.agentId === "string" ? action.input.agentId : undefined;
+      // Strict tool-calling providers surface omitted optionals as "" or
+      // null; both mean "start a new agent", not a continuation request.
+      const rawAgentId = action.input.agentId;
+      const agentId =
+        typeof rawAgentId === "string" && rawAgentId.trim() !== "" ? rawAgentId : undefined;
       if (agentId !== undefined && isAgentHandleAction(action)) {
         const handle = getAgentHandleStore(durableSession.state)?.handles.find(
           (candidate) => candidate.id === agentId,

@@ -141,10 +141,13 @@ describe("dispatchRuntimeActionsStep agent delivery", () => {
     expect(writes).toHaveLength(1);
   });
 
-  it("starts a fresh agent when the agentId matches no stored handle", async () => {
+  it.each([
+    { agentId: "ag_research:missing", title: "matches no stored handle" },
+    { agentId: "", title: "is an empty string from a strict provider" },
+  ])("starts a fresh agent when the agentId $title", async ({ agentId }) => {
     const session = createPendingSession({
       handle: undefined,
-      agentId: "ag_research:missing",
+      agentId,
     });
     installContext(session);
     mocks.run.mockResolvedValue({ sessionId: "fresh-child-123456789012" });

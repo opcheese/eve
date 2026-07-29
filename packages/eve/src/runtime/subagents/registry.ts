@@ -51,7 +51,7 @@ export const PERSISTENT_SUBAGENT_TOOL_INPUT_SCHEMA = SUBAGENT_TOOL_INPUT_SCHEMA.
   agentId: z
     .string()
     .describe(
-      "Continue a previous delegation: pass the id of an agent from the <agents> list. Omit to start a new agent.",
+      "Only pass this to continue a previous delegation: the id of an agent from the <agents> list. To start a new agent — the common case — omit this field entirely (or pass an empty string).",
     )
     .optional(),
 });
