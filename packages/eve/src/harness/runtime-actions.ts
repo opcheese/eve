@@ -264,6 +264,12 @@ export function resolveRuntimeActionResultsForKeys(input: {
  */
 export async function resolvePendingRuntimeActions(input: {
   readonly emit?: HarnessEmitFn;
+  /**
+   * Whether the agent opted into `experimental.subagentPersistentSessions`.
+   * When false, resolved children leave no agent handles behind and the
+   * model never sees an `<agents>` listing.
+   */
+  readonly persistentSubagentSessions?: boolean;
   readonly session: HarnessSession;
   readonly stepInput?: StepInput;
 }): Promise<ResolvePendingRuntimeActionsResult> {
@@ -315,11 +321,14 @@ export async function resolvePendingRuntimeActions(input: {
     }
   }
 
-  const handleUpdate = updateAgentHandles({
-    batch,
-    results: readyResults,
-    session: input.session,
-  });
+  const handleUpdate =
+    input.persistentSubagentSessions === true
+      ? updateAgentHandles({
+          batch,
+          results: readyResults,
+          session: input.session,
+        })
+      : { changed: false, session: input.session };
   const state = { ...handleUpdate.session.state };
   delete state[PENDING_RUNTIME_ACTION_BATCH_KEY];
 

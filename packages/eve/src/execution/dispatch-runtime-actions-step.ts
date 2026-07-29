@@ -126,6 +126,8 @@ export async function dispatchRuntimeActionsStep(input: {
   const writer = input.parentWritable.getWriter();
 
   const adapterCtx = buildAdapterContext(adapter, ctx);
+  const persistentSessions =
+    bundle.resolvedAgent.config.experimental?.subagentPersistentSessions === true;
   const subagentDepth = resolveSubagentDepth(session);
   // Split the parent's remaining token quota across the batch's local
   // subagent calls, the children that actually receive an enforced cap.
@@ -218,6 +220,7 @@ export async function dispatchRuntimeActionsStep(input: {
             fanoutSize,
             initiatorAuth,
             parentContinuationToken: input.parentContinuationToken,
+            persistentSessions,
             session,
             source,
           });
@@ -274,6 +277,7 @@ export async function dispatchRuntimeActionsStep(input: {
               callbackBaseUrl,
               callbackToken: input.parentContinuationToken,
               initiatorAuth,
+              persistentSessions,
               remote: resolvedRemote,
               session,
             });

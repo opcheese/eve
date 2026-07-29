@@ -534,6 +534,7 @@ export function createToolLoopHarness(config: ToolLoopHarnessConfig): StepFn {
 
     const resolvedRuntimeActions = await resolvePendingRuntimeActions({
       emit,
+      persistentSubagentSessions: config.persistentSubagentSessions,
       session,
       stepInput: stepInput.input,
     });

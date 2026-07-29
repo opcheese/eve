@@ -75,6 +75,7 @@ export function createResolvedRuntimeTurnAgent(input: {
     instructions: composeRuntimeBasePrompt({
       connections: agent.connections,
       instructions: agent.instructions,
+      persistentSubagentSessions: agent.config.experimental?.subagentPersistentSessions === true,
       // Mirrors node-step's root `agent` tool condition: the framework tool is
       // injected after graph resolution, so declared tools alone under-count.
       subagentsAvailable:

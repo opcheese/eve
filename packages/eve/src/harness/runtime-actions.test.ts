@@ -68,6 +68,7 @@ describe("resolvePendingRuntimeActions", () => {
     });
 
     const resolved = await resolvePendingRuntimeActions({
+      persistentSubagentSessions: true,
       session,
       stepInput: {
         runtimeActionResults: [
@@ -134,6 +135,7 @@ describe("resolvePendingRuntimeActions", () => {
     });
 
     const resolved = await resolvePendingRuntimeActions({
+      persistentSubagentSessions: true,
       session,
       stepInput: {
         runtimeActionResults: [

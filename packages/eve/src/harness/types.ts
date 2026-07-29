@@ -268,6 +268,12 @@ export interface ToolLoopHarnessConfig {
    * compacted history.
    */
   readonly onCompaction?: () => readonly ModelMessage[];
+  /**
+   * Whether the agent opted into `experimental.subagentPersistentSessions`.
+   * Gates delegated-agent handle tracking and the model-visible `<agents>`
+   * listing appended after runtime-action batches resolve.
+   */
+  readonly persistentSubagentSessions?: boolean;
   readonly dispatchDynamicModelEvent?: (input: {
     readonly ctx: AlsContext;
     readonly event: HandleMessageStreamEvent;

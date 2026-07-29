@@ -84,7 +84,7 @@ describe("startRemoteAgentSession", () => {
         "find the marker",
       ].join("\n"),
       capabilities: {},
-      mode: "conversation",
+      mode: "task",
     });
   });
 
@@ -159,8 +159,38 @@ describe("startRemoteAgentSession", () => {
 
     const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
     expect(body.outputSchema).toEqual(outputSchema);
-    expect(body.mode).toBe("conversation");
+    expect(body.mode).toBe("task");
     expect(body.capabilities).toEqual({});
+  });
+
+  it("dispatches in conversation mode with follow-up wording when persistent sessions are enabled", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ continuationToken: "remote-token", sessionId: "remote-session" }),
+          { status: 202 },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await startRemoteAgentSession({
+      action: createAction(),
+      callbackBaseUrl: "https://caller.example.com",
+      persistentSessions: true,
+      remote: createRemoteAgent(),
+      session: {
+        agent: { modelReference: { id: "mock/test" }, system: "", tools: [] },
+        compaction: { recentWindowSize: 10, threshold: 100000 },
+        continuationToken: "eve:parent-token",
+        history: [],
+        sessionId: "parent-session",
+      },
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(body.mode).toBe("conversation");
+    expect(body.message).toContain("The caller may send follow-up messages after you answer.");
   });
 
   it("ignores an empty model-passed outputSchema instead of forwarding it", async () => {

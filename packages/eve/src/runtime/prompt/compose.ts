@@ -21,6 +21,12 @@ const AGENT_MESSAGING_INSTRUCTION =
 interface ComposeRuntimeBasePromptInput {
   connections?: readonly ResolvedConnectionDefinition[];
   instructions?: ResolvedInstructionsDefinition;
+  /**
+   * Whether the agent opted into `experimental.subagentPersistentSessions`.
+   * Gates the agent-messaging prompt block that documents `agentId`
+   * continuation and the `<agents>` listing.
+   */
+  persistentSubagentSessions?: boolean;
   skills?: readonly ResolvedSkillDefinition[];
   subagentsAvailable?: boolean;
   toolsAvailable?: boolean;
@@ -36,7 +42,9 @@ export function composeRuntimeBasePrompt(input: ComposeRuntimeBasePromptInput): 
     ...createInstructionsPromptBlocks(input.instructions),
     ...createWorkspacePromptBlocks(input.workspaceSpec),
     ...(input.toolsAvailable ? [PARALLEL_ACTION_INSTRUCTION] : []),
-    ...(input.subagentsAvailable ? [AGENT_MESSAGING_INSTRUCTION] : []),
+    ...(input.subagentsAvailable && input.persistentSubagentSessions
+      ? [AGENT_MESSAGING_INSTRUCTION]
+      : []),
     ...createConnectionsPromptBlocks(input.connections),
     ...createSkillsPromptBlocks(input.skills),
   ];

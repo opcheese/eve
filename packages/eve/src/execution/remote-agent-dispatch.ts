@@ -38,6 +38,12 @@ export async function startRemoteAgentSession(input: {
   readonly callbackToken?: string;
   /** The root initiator's principal, forwarded alongside {@link auth}. */
   readonly initiatorAuth?: SessionAuthContext | null;
+  /**
+   * Whether the dispatching agent opted into
+   * `experimental.subagentPersistentSessions`. Persistent remote children run
+   * in conversation mode so their sessions accept follow-up messages.
+   */
+  readonly persistentSessions?: boolean;
   readonly remote: ResolvedRuntimeRemoteAgentNode;
   readonly session: HarnessSession;
 }): Promise<{ readonly continuationToken: string; readonly sessionId: string }> {
@@ -60,7 +66,7 @@ export async function startRemoteAgentSession(input: {
     };
     forwardedPrincipal?: ForwardedPrincipal;
     message: string;
-    mode: "conversation";
+    mode: "conversation" | "task";
     outputSchema?: object;
   } = {
     capabilities: {},
@@ -73,8 +79,12 @@ export async function startRemoteAgentSession(input: {
         createEveCallbackRoutePath(callbackToken),
       ),
     },
-    message: formatRemoteAgentCallInputMessage({ action: input.action, remote: input.remote }),
-    mode: "conversation",
+    message: formatRemoteAgentCallInputMessage({
+      action: input.action,
+      persistentSession: input.persistentSessions,
+      remote: input.remote,
+    }),
+    mode: input.persistentSessions === true ? "conversation" : "task",
     outputSchema:
       normalizeRequestedOutputSchema(input.action.input.outputSchema) ?? input.remote.outputSchema,
   };
@@ -320,6 +330,7 @@ async function resolveRemoteAgentRequestHeaders(
 
 function formatRemoteAgentCallInputMessage(input: {
   readonly action: RuntimeRemoteAgentCallActionRequest;
+  readonly persistentSession?: boolean;
   readonly remote: ResolvedRuntimeRemoteAgentNode;
 }): string {
   const message = typeof input.action.input.message === "string" ? input.action.input.message : "";
@@ -327,6 +338,7 @@ function formatRemoteAgentCallInputMessage(input: {
     description: input.remote.description,
     message,
     name: input.action.remoteAgentName,
+    persistentSession: input.persistentSession,
     type: "remote",
   }).message;
 }

@@ -18,9 +18,14 @@ function createResolvedAgentForTest(overrides: Partial<ResolvedAgent> = {}): Res
 }
 
 describe("createResolvedRuntimeTurnAgent agent-messaging gating", () => {
-  it("includes the messaging instruction for a bare root agent (framework agent tool)", () => {
+  it("includes the messaging instruction for an opted-in root agent (framework agent tool)", () => {
     const turnAgent = createResolvedRuntimeTurnAgent({
-      agent: createResolvedAgentForTest(),
+      agent: createResolvedAgentForTest({
+        config: {
+          experimental: { subagentPersistentSessions: true },
+          name: "test-agent",
+        } as ResolvedAgent["config"],
+      }),
       nodeId: ROOT_RUNTIME_AGENT_NODE_ID,
       tools: [],
     });
@@ -28,9 +33,23 @@ describe("createResolvedRuntimeTurnAgent agent-messaging gating", () => {
     expect(turnAgent.instructions).toContainEqual(expect.stringContaining("Pass `agentId`"));
   });
 
+  it("omits the messaging instruction for a root agent without the experimental opt-in", () => {
+    const turnAgent = createResolvedRuntimeTurnAgent({
+      agent: createResolvedAgentForTest(),
+      nodeId: ROOT_RUNTIME_AGENT_NODE_ID,
+      tools: [],
+    });
+
+    expect(turnAgent.instructions).not.toContainEqual(expect.stringContaining("Pass `agentId`"));
+  });
+
   it("omits the messaging instruction when the root disables the framework agent tool", () => {
     const turnAgent = createResolvedRuntimeTurnAgent({
       agent: createResolvedAgentForTest({
+        config: {
+          experimental: { subagentPersistentSessions: true },
+          name: "test-agent",
+        } as ResolvedAgent["config"],
         disabledFrameworkTools: [AGENT_TOOL_NAME],
       } as Partial<ResolvedAgent>),
       nodeId: ROOT_RUNTIME_AGENT_NODE_ID,
@@ -42,7 +61,12 @@ describe("createResolvedRuntimeTurnAgent agent-messaging gating", () => {
 
   it("omits the messaging instruction for a non-root node without declared subagents", () => {
     const turnAgent = createResolvedRuntimeTurnAgent({
-      agent: createResolvedAgentForTest(),
+      agent: createResolvedAgentForTest({
+        config: {
+          experimental: { subagentPersistentSessions: true },
+          name: "test-agent",
+        } as ResolvedAgent["config"],
+      }),
       nodeId: "subagents/researcher",
       tools: [],
     });
