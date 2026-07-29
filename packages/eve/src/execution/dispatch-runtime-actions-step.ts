@@ -23,7 +23,6 @@ import {
 import { deserializeContext } from "#context/serialize.js";
 import {
   AGENT_MISMATCH,
-  AGENT_UNKNOWN,
   AGENT_UNREACHABLE,
   getAgentHandleStore,
   removeAgentHandle,
@@ -145,40 +144,48 @@ export async function dispatchRuntimeActionsStep(input: {
         const handle = getAgentHandleStore(durableSession.state)?.handles.find(
           (candidate) => candidate.id === agentId,
         );
-        const outcome = await dispatchToAgentHandle({
-          action,
-          agentId,
-          bundle,
-          currentSession: nextSession,
-          handle,
-          parentToken: input.parentContinuationToken ?? session.continuationToken,
-        });
-        nextSession = outcome.session;
+        // An unknown agentId is not an error: the model may hallucinate or
+        // reuse a stale id. Fall through and start a fresh agent instead.
+        if (handle !== undefined) {
+          const outcome = await dispatchToAgentHandle({
+            action,
+            agentId,
+            bundle,
+            currentSession: nextSession,
+            handle,
+            parentToken: input.parentContinuationToken ?? session.continuationToken,
+          });
+          nextSession = outcome.session;
 
-        if (outcome.kind === "error") {
-          results.push(outcome.result);
+          if (outcome.kind === "error") {
+            results.push(outcome.result);
+            continue;
+          }
+
+          const parentEvent = await callAdapterEventHandler(
+            adapter,
+            createSubagentCalledEvent({
+              callId: action.callId,
+              childSessionId: outcome.childSessionId,
+              name: outcome.name,
+              remote: outcome.remote,
+              sequence: batch.event.sequence,
+              sessionId: session.sessionId,
+              toolName: outcome.toolName,
+              turnId: batch.event.turnId,
+              workflowId: workflowEntryReference.workflowId,
+            }),
+            adapterCtx,
+          );
+          await writer.write(
+            encodeMessageStreamEvent(timestampHandleMessageStreamEvent(parentEvent)),
+          );
           continue;
         }
-
-        const parentEvent = await callAdapterEventHandler(
-          adapter,
-          createSubagentCalledEvent({
-            callId: action.callId,
-            childSessionId: outcome.childSessionId,
-            name: outcome.name,
-            remote: outcome.remote,
-            sequence: batch.event.sequence,
-            sessionId: session.sessionId,
-            toolName: outcome.toolName,
-            turnId: batch.event.turnId,
-            workflowId: workflowEntryReference.workflowId,
-          }),
-          adapterCtx,
-        );
-        await writer.write(
-          encodeMessageStreamEvent(timestampHandleMessageStreamEvent(parentEvent)),
-        );
-        continue;
+        log.warn("unknown agentId on subagent call; starting a new agent", {
+          agentId,
+          callId: action.callId,
+        });
       }
 
       if (
@@ -345,24 +352,13 @@ async function dispatchToAgentHandle(input: {
   readonly agentId: string;
   readonly bundle: CompiledBundle;
   readonly currentSession: RuntimeSession;
-  readonly handle: AgentHandle | undefined;
+  readonly handle: AgentHandle;
   readonly parentToken: string;
 }): Promise<AgentHandleDispatchOutcome> {
   const { action, agentId, bundle, handle } = input;
   const invokedName =
     action.kind === "remote-agent-call" ? action.remoteAgentName : action.subagentName;
 
-  if (handle === undefined) {
-    return {
-      kind: "error",
-      result: createAgentErrorResult({
-        action,
-        code: AGENT_UNKNOWN,
-        message: `No agent from the <agents> list found for id "${agentId}".`,
-      }),
-      session: input.currentSession,
-    };
-  }
   if (handle.name !== invokedName) {
     return {
       kind: "error",

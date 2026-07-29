@@ -62,9 +62,6 @@ const agentHandleStoreSchema: z.ZodType<AgentHandleStore> = z.object({
   handles: z.array(agentHandleSchema),
 });
 
-/** Error code for a requested agent that is not registered. */
-export const AGENT_UNKNOWN = "AGENT_UNKNOWN";
-
 /** Error code for delivery coordinates that do not match the registered agent. */
 export const AGENT_MISMATCH = "AGENT_MISMATCH";
 

@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   deserializeContext: vi.fn(),
   hydrateDurableSession: vi.fn(),
   readDurableSession: vi.fn(),
+  run: vi.fn(),
 }));
 
 vi.mock("#context/serialize.js", () => ({
@@ -43,11 +44,13 @@ vi.mock("#execution/durable-session-store.js", () => ({
 
 vi.mock("#execution/session.js", () => ({
   hydrateDurableSession: mocks.hydrateDurableSession,
+  mintSubagentContinuationToken: () => "subagent:minted-token",
 }));
 
 vi.mock("#execution/workflow-runtime.js", () => ({
   createWorkflowRuntime: () => ({
     deliver: mocks.deliver,
+    run: mocks.run,
   }),
   workflowEntryReference: { workflowId: "workflow//eve//workflowEntry" },
 }));
@@ -138,21 +141,36 @@ describe("dispatchRuntimeActionsStep agent delivery", () => {
     expect(writes).toHaveLength(1);
   });
 
-  it.each([
-    {
+  it("starts a fresh agent when the agentId matches no stored handle", async () => {
+    const session = createPendingSession({
       handle: undefined,
       agentId: "ag_research:missing",
-      code: "AGENT_UNKNOWN",
-      title: "unknown",
-    },
-    {
+    });
+    installContext(session);
+    mocks.run.mockResolvedValue({ sessionId: "fresh-child-123456789012" });
+
+    const result = await dispatchRuntimeActionsStep({
+      parentContinuationToken: "turn-inbox",
+      parentWritable: createWritable(),
+      serializedContext: {},
+      sessionState: BASE_STATE,
+    });
+
+    expect(result.results).toEqual([]);
+    expect(mocks.run).toHaveBeenCalledTimes(1);
+    expect(mocks.deliver).not.toHaveBeenCalled();
+    expect(getPendingRuntimeActionBatch(result.sessionState.snapshot?.session.state)).toMatchObject(
+      {
+        childSessionIds: { "call-1": "fresh-child-123456789012" },
+      },
+    );
+  });
+
+  it("returns AGENT_MISMATCH for a mismatched agent", async () => {
+    const session = createPendingSession({
       handle: { ...LOCAL_HANDLE, name: "writer" },
       agentId: LOCAL_HANDLE.id,
-      code: "AGENT_MISMATCH",
-      title: "mismatched",
-    },
-  ])("returns $code for a $title agent", async ({ handle, agentId, code }) => {
-    const session = createPendingSession({ handle, agentId });
+    });
     installContext(session);
 
     const result = await dispatchRuntimeActionsStep({
@@ -165,7 +183,7 @@ describe("dispatchRuntimeActionsStep agent delivery", () => {
     expect(result.results).toEqual([
       expect.objectContaining({
         isError: true,
-        output: expect.objectContaining({ code }),
+        output: expect.objectContaining({ code: "AGENT_MISMATCH" }),
       }),
     ]);
     expect(mocks.deliver).not.toHaveBeenCalled();
