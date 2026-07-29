@@ -252,7 +252,7 @@ describe("turn caller notification", () => {
       expect.objectContaining({
         body: JSON.stringify({
           callId: "call-remote",
-          kind: "turn.completed",
+          kind: "completed",
           output: "remote answer",
           sessionId: "remote-session",
           subagentName: "remote",
@@ -288,7 +288,7 @@ describe("turn caller notification", () => {
             code: "SUBAGENT_EXECUTION_FAILED",
             message: "remote failed",
           },
-          kind: "turn.failed",
+          kind: "failed",
           sessionId: "remote-session",
           subagentName: "remote",
         }),

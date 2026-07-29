@@ -10,10 +10,16 @@ export const HTTP_SESSION_CALLBACK_CHANNEL_NAME_PREFIX = "eve/v1/callback";
 
 const HANDLED_METHODS: readonly ChannelMethod[] = ["POST"];
 
+/**
+ * Wire contract for one delegated call result. The callback is a per-call
+ * result delivery keyed by `callId`; whether the producer settled a whole
+ * session or a single turn is producer-side lifecycle that must not leak
+ * into this payload.
+ */
 type SessionCallbackPayload =
   | {
       readonly callId: string;
-      readonly kind: "session.completed" | "turn.completed";
+      readonly kind: "completed";
       readonly output: JsonValue;
       readonly sessionId: string;
       readonly subagentName: string;
@@ -22,14 +28,7 @@ type SessionCallbackPayload =
   | {
       readonly callId: string;
       readonly error: JsonValue;
-      readonly kind: "session.failed";
-      readonly sessionId: string;
-      readonly subagentName: string;
-    }
-  | {
-      readonly callId: string;
-      readonly error: JsonValue;
-      readonly kind: "turn.failed";
+      readonly kind: "failed";
       readonly sessionId: string;
       readonly subagentName: string;
     };
@@ -110,7 +109,7 @@ function projectSessionCallbackResult(
     return Response.json({ error: "Missing callback sessionId.", ok: false }, { status: 400 });
   }
 
-  if (payload.kind === "session.completed" || payload.kind === "turn.completed") {
+  if (payload.kind === "completed") {
     const base: RuntimeSubagentResultActionResult = {
       callId: payload.callId,
       kind: "subagent-result",
@@ -121,7 +120,7 @@ function projectSessionCallbackResult(
     return usage === undefined ? base : { ...base, usage };
   }
 
-  if (payload.kind === "session.failed") {
+  if (payload.kind === "failed") {
     return {
       callId: payload.callId,
       isError: true,
@@ -133,19 +132,6 @@ function projectSessionCallbackResult(
               message: "Remote agent failed.",
             }
           : payload.error,
-      subagentName: payload.subagentName,
-    };
-  }
-
-  if (payload.kind === "turn.failed") {
-    if (payload.error === undefined) {
-      return Response.json({ error: "Missing callback error.", ok: false }, { status: 400 });
-    }
-    return {
-      callId: payload.callId,
-      isError: true,
-      kind: "subagent-result",
-      output: payload.error,
       subagentName: payload.subagentName,
     };
   }

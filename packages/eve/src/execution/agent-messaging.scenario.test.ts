@@ -16,16 +16,18 @@ const EVENT_TIMEOUT_MS = 30_000;
 const CODEWORD = "LANTERN-COMET-7319";
 const PARENT_RESULT = `PARENT_RECALLED=${CODEWORD}`;
 
-const AGENT_MESSAGING_DESCRIPTOR: ScenarioAppDescriptor = {
-  files: {
-    "agent/agent.ts": `import { defineAgent } from "eve";
+function createScriptedParentAgentSource(subagentName: string): string {
+  const agentIdPattern = `<agent id="([^"]+)" name="${subagentName}">`;
+
+  return `import { defineAgent } from "eve";
 import { mockModel } from "eve/evals";
 
 const CODEWORD = ${JSON.stringify(CODEWORD)};
-const AGENT_ID_PATTERN = /<agent id="([^"]+)" name="memory-child">/u;
+const SUBAGENT_NAME = ${JSON.stringify(subagentName)};
+const AGENT_ID_PATTERN = new RegExp(${JSON.stringify(agentIdPattern)}, "u");
 
 const model = mockModel((request) => {
-  const childResults = request.toolResults.filter((result) => result.name === "memory-child");
+  const childResults = request.toolResults.filter((result) => result.name === SUBAGENT_NAME);
 
   if (childResults.length === 0) {
     return {
@@ -36,7 +38,7 @@ const model = mockModel((request) => {
             description: "Store a codeword",
             message: \`Remember the codeword \${CODEWORD}. Confirm that you stored it.\`,
           },
-          name: "memory-child",
+          name: SUBAGENT_NAME,
         },
       ],
     };
@@ -49,7 +51,7 @@ const model = mockModel((request) => {
       .join("\\n");
     const agentId = AGENT_ID_PATTERN.exec(agentsSnippet)?.[1];
     if (agentId === undefined) {
-      throw new Error("Parent model did not receive a memory-child agent id.");
+      throw new Error(\`Parent model did not receive a \${SUBAGENT_NAME} agent id.\`);
     }
 
     return {
@@ -61,7 +63,7 @@ const model = mockModel((request) => {
             description: "Recall the codeword",
             message: "What codeword did I ask you to remember? Reply with the codeword.",
           },
-          name: "memory-child",
+          name: SUBAGENT_NAME,
         },
       ],
     };
@@ -82,14 +84,16 @@ export default defineAgent({
   model,
   modelContextWindowTokens: 32_000,
 });
-`,
-    "agent/channels/eve.ts": `import { none } from "eve/channels/auth";
+`;
+}
+
+const EVE_CHANNEL_SOURCE = `import { none } from "eve/channels/auth";
 import { eveChannel } from "eve/channels/eve";
 
 export default eveChannel({ auth: none() });
-`,
-    "agent/instructions.md": "Run the scripted memory-child exchanges.\n",
-    "agent/subagents/memory-child/agent.ts": `import { defineAgent } from "eve";
+`;
+
+const MEMORY_AGENT_SOURCE = `import { defineAgent } from "eve";
 import { mockModel } from "eve/evals";
 
 const CODEWORD = ${JSON.stringify(CODEWORD)};
@@ -115,13 +119,50 @@ export default defineAgent({
   model,
   modelContextWindowTokens: 32_000,
 });
-`,
+`;
+
+const AGENT_MESSAGING_DESCRIPTOR: ScenarioAppDescriptor = {
+  files: {
+    "agent/agent.ts": createScriptedParentAgentSource("memory-child"),
+    "agent/channels/eve.ts": EVE_CHANNEL_SOURCE,
+    "agent/instructions.md": "Run the scripted memory-child exchanges.\n",
+    "agent/subagents/memory-child/agent.ts": MEMORY_AGENT_SOURCE,
     "agent/subagents/memory-child/instructions.md":
       "Remember facts from earlier turns and answer follow-up questions from that history.\n",
   },
   installDependencies: true,
   name: "agent-messaging",
 };
+
+const REMOTE_MEMORY_AGENT_DESCRIPTOR: ScenarioAppDescriptor = {
+  files: {
+    "agent/agent.ts": MEMORY_AGENT_SOURCE,
+    "agent/channels/eve.ts": EVE_CHANNEL_SOURCE,
+    "agent/instructions.md":
+      "Remember facts from earlier turns and answer follow-up questions from that history.\n",
+  },
+  installDependencies: true,
+  name: "remote-memory-agent",
+};
+
+function createRemoteAgentMessagingDescriptor(remoteUrl: string): ScenarioAppDescriptor {
+  return {
+    files: {
+      "agent/agent.ts": createScriptedParentAgentSource("remote-memory-child"),
+      "agent/channels/eve.ts": EVE_CHANNEL_SOURCE,
+      "agent/instructions.md": "Run the scripted remote-memory-child exchanges.\n",
+      "agent/subagents/remote-memory-child.ts": `import { defineRemoteAgent } from "eve";
+
+export default defineRemoteAgent({
+  description: "Remember a fact and recall it in a later agent exchange.",
+  url: ${JSON.stringify(remoteUrl)},
+});
+`,
+    },
+    installDependencies: true,
+    name: "remote-agent-messaging",
+  };
+}
 
 describe("agent messaging", () => {
   it(
@@ -131,66 +172,14 @@ describe("agent messaging", () => {
       const server = await startScriptedEveDev(app.appRoot);
 
       try {
-        const createResponse = await fetch(new URL("eve/v1/session", server.url), {
-          body: JSON.stringify({
-            message: "Run both scripted memory-child exchanges.",
-            mode: "task",
-          }),
-          headers: { "content-type": "application/json" },
-          method: "POST",
+        const childSessionId = await runScriptedParentSession({
+          serverUrl: server.url,
+          subagentName: "memory-child",
         });
-        expect(createResponse.status).toBe(202);
-
-        const parentSessionId = createResponse.headers.get(EVE_SESSION_ID_HEADER);
-        if (parentSessionId === null) {
-          throw new Error("Parent session response did not include a session id.");
-        }
-
-        const client = new Client({ host: server.url });
-        const parentEvents = await collectStreamToEnd({
-          label: "parent task completion",
-          stream: client.session({ sessionId: parentSessionId, streamIndex: 0 }).stream(),
+        await expectRetainedChildConversation({
+          childSessionId,
+          client: new Client({ host: server.url }),
         });
-        const calls = filterEventsByType(parentEvents, "subagent.called");
-
-        if (calls.length !== 2) {
-          throw new Error(
-            `Expected two subagent calls. Parent events: ${JSON.stringify(parentEvents)}`,
-          );
-        }
-        expect(calls[0]?.data.childSessionId).toBeDefined();
-        expect(calls[1]?.data.childSessionId).toBe(calls[0]?.data.childSessionId);
-        expect(parentEvents.at(-1)?.type).toBe("session.completed");
-        expect(
-          filterEventsByType(parentEvents, "message.completed").some(
-            (event) => event.data.message === PARENT_RESULT,
-          ),
-        ).toBe(true);
-
-        const childSessionId = calls[0]?.data.childSessionId;
-        if (childSessionId === undefined) {
-          throw new Error("First subagent.called event did not include a child session id.");
-        }
-
-        const childEvents = await collectStreamToEnd({
-          label: "persisted child events",
-          stream: client
-            .session({ sessionId: childSessionId, streamIndex: 0 })
-            .stream({ follow: false }),
-        });
-        const childTurnStarts = indexesOf(childEvents, "turn.started");
-        const childWaits = indexesOf(childEvents, "session.waiting");
-
-        expect(childTurnStarts).toHaveLength(2);
-        expect(childWaits).toHaveLength(2);
-        expect(childWaits[0]).toBeLessThan(childTurnStarts[1] ?? -1);
-        expect(filterEventsByType(childEvents, "session.completed")).toHaveLength(0);
-        expect(filterEventsByType(childEvents, "session.failed")).toHaveLength(0);
-        expect(
-          filterEventsByType(childEvents, "message.completed").some(
-            (event) => event.data.message === CODEWORD,
-          ),
-        ).toBe(true);
         expect(await readWorkflowRunStatus(app.appRoot, childSessionId)).toBe("cancelled");
       } catch (error) {
         throw new Error(
@@ -203,7 +192,127 @@ describe("agent messaging", () => {
     },
     SCENARIO_TIMEOUT_MS,
   );
+
+  it(
+    "continues one parked remote agent with its retained conversation",
+    async () => {
+      const remoteApp = await scenarioApp(REMOTE_MEMORY_AGENT_DESCRIPTOR);
+      const remoteServer = await startScriptedEveDev(remoteApp.appRoot);
+
+      try {
+        const parentApp = await scenarioApp(createRemoteAgentMessagingDescriptor(remoteServer.url));
+        const parentServer = await startScriptedEveDev(parentApp.appRoot);
+
+        try {
+          const childSessionId = await runScriptedParentSession({
+            expectedRemoteUrl: remoteServer.url,
+            serverUrl: parentServer.url,
+            subagentName: "remote-memory-child",
+          });
+          await expectRetainedChildConversation({
+            childSessionId,
+            client: new Client({ host: remoteServer.url }),
+          });
+        } catch (error) {
+          throw new Error(
+            [
+              `parent stdout:\n${parentServer.stdout()}`,
+              `parent stderr:\n${parentServer.stderr()}`,
+              `remote stdout:\n${remoteServer.stdout()}`,
+              `remote stderr:\n${remoteServer.stderr()}`,
+            ].join("\n\n"),
+            { cause: error },
+          );
+        } finally {
+          await parentServer.stop();
+        }
+      } finally {
+        await remoteServer.stop();
+      }
+    },
+    SCENARIO_TIMEOUT_MS,
+  );
 });
+
+async function runScriptedParentSession(input: {
+  readonly expectedRemoteUrl?: string;
+  readonly serverUrl: string;
+  readonly subagentName: string;
+}): Promise<string> {
+  const createResponse = await fetch(new URL("eve/v1/session", input.serverUrl), {
+    body: JSON.stringify({
+      message: `Run both scripted ${input.subagentName} exchanges.`,
+      mode: "task",
+    }),
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+  expect(createResponse.status).toBe(202);
+
+  const parentSessionId = createResponse.headers.get(EVE_SESSION_ID_HEADER);
+  if (parentSessionId === null) {
+    throw new Error("Parent session response did not include a session id.");
+  }
+
+  const client = new Client({ host: input.serverUrl });
+  const parentEvents = await collectStreamToEnd({
+    label: "parent task completion",
+    stream: client.session({ sessionId: parentSessionId, streamIndex: 0 }).stream(),
+  });
+  const calls = filterEventsByType(parentEvents, "subagent.called");
+
+  if (calls.length !== 2) {
+    throw new Error(`Expected two subagent calls. Parent events: ${JSON.stringify(parentEvents)}`);
+  }
+  expect(calls.map((call) => call.data.name)).toEqual([input.subagentName, input.subagentName]);
+  expect(calls[0]?.data.childSessionId).toBeDefined();
+  expect(calls[1]?.data.childSessionId).toBe(calls[0]?.data.childSessionId);
+  if (input.expectedRemoteUrl === undefined) {
+    expect(calls.every((call) => call.data.remote === undefined)).toBe(true);
+  } else {
+    expect(calls.map((call) => call.data.remote?.url)).toEqual([
+      input.expectedRemoteUrl,
+      input.expectedRemoteUrl,
+    ]);
+  }
+  expect(parentEvents.at(-1)?.type).toBe("session.completed");
+  expect(
+    filterEventsByType(parentEvents, "message.completed").some(
+      (event) => event.data.message === PARENT_RESULT,
+    ),
+  ).toBe(true);
+
+  const childSessionId = calls[0]?.data.childSessionId;
+  if (childSessionId === undefined) {
+    throw new Error("First subagent.called event did not include a child session id.");
+  }
+  return childSessionId;
+}
+
+async function expectRetainedChildConversation(input: {
+  readonly childSessionId: string;
+  readonly client: Client;
+}): Promise<void> {
+  const childEvents = await collectStreamToEnd({
+    label: "persisted child events",
+    stream: input.client
+      .session({ sessionId: input.childSessionId, streamIndex: 0 })
+      .stream({ follow: false }),
+  });
+  const childTurnStarts = indexesOf(childEvents, "turn.started");
+  const childWaits = indexesOf(childEvents, "session.waiting");
+
+  expect(childTurnStarts).toHaveLength(2);
+  expect(childWaits).toHaveLength(2);
+  expect(childWaits[0]).toBeLessThan(childTurnStarts[1] ?? -1);
+  expect(filterEventsByType(childEvents, "session.completed")).toHaveLength(0);
+  expect(filterEventsByType(childEvents, "session.failed")).toHaveLength(0);
+  expect(
+    filterEventsByType(childEvents, "message.completed").some(
+      (event) => event.data.message === CODEWORD,
+    ),
+  ).toBe(true);
+}
 
 async function collectStreamToEnd(input: {
   readonly label: string;

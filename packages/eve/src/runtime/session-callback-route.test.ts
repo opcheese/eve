@@ -43,7 +43,7 @@ describe("session callback route", () => {
       new Request("https://app.example.com/eve/v1/callback/tok123", {
         body: JSON.stringify({
           callId: "call-1",
-          kind: "session.completed",
+          kind: "completed",
           output: "done",
           sessionId: "remote-session",
           subagentName: "research",
@@ -74,7 +74,7 @@ describe("session callback route", () => {
       new Request("https://app.example.com/eve/v1/callback/tok123", {
         body: JSON.stringify({
           callId: "call-1",
-          kind: "session.completed",
+          kind: "completed",
           output: "done",
           sessionId: "remote-session",
           subagentName: "research",
@@ -107,7 +107,7 @@ describe("session callback route", () => {
       new Request("https://app.example.com/eve/v1/callback/tok123", {
         body: JSON.stringify({
           callId: "call-1",
-          kind: "session.completed",
+          kind: "completed",
           output: "done",
           sessionId: "remote-session",
           subagentName: "research",
@@ -143,7 +143,7 @@ describe("session callback route", () => {
       new Request("https://app.example.com/eve/v1/callback/tok123", {
         body: JSON.stringify({
           callId: "call-1",
-          kind: "session.completed",
+          kind: "completed",
           output: "done",
           sessionId: "remote-session",
           subagentName: "research",
@@ -180,7 +180,7 @@ describe("session callback route", () => {
       new Request("https://app.example.com/eve/v1/callback/tok123", {
         body: JSON.stringify({
           callId: "call-2",
-          kind: "turn.completed",
+          kind: "completed",
           output: "next result",
           sessionId: "remote-session",
           subagentName: "research",
@@ -215,7 +215,7 @@ describe("session callback route", () => {
             code: "SUBAGENT_EXECUTION_FAILED",
             message: "remote failed",
           },
-          kind: "turn.failed",
+          kind: "failed",
           sessionId: "remote-session",
           subagentName: "research",
         }),

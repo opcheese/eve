@@ -53,7 +53,7 @@ export async function fireSessionCallbackStep(input: {
               code: "SESSION_FAILED",
               message: toErrorMessage(input.error),
             },
-            kind: "session.failed" as const,
+            kind: "failed" as const,
             sessionId,
             subagentName: callback.subagentName,
           };
@@ -83,7 +83,7 @@ function buildCompletedCallbackBody(input: {
 }): Record<string, unknown> {
   const base = {
     callId: input.callback.callId,
-    kind: "session.completed" as const,
+    kind: "completed" as const,
     output: input.output ?? "",
     sessionId: input.sessionId,
     subagentName: input.callback.subagentName,

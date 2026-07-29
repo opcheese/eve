@@ -53,7 +53,7 @@ describe("fireSessionCallbackStep", () => {
     expect(fetchMock).toHaveBeenCalledWith("https://caller.example.com/eve/v1/callback/tok123", {
       body: JSON.stringify({
         callId: "call-1",
-        kind: "session.completed",
+        kind: "completed",
         output: "done",
         sessionId: "remote-session",
         subagentName: "research",
@@ -80,7 +80,7 @@ describe("fireSessionCallbackStep", () => {
     expect(fetchMock).toHaveBeenCalledWith("https://caller.example.com/eve/v1/callback/tok123", {
       body: JSON.stringify({
         callId: "call-1",
-        kind: "session.completed",
+        kind: "completed",
         output: "",
         sessionId: "remote-session",
         subagentName: "research",
@@ -108,7 +108,7 @@ describe("fireSessionCallbackStep", () => {
     expect(fetchMock).toHaveBeenCalledWith("https://caller.example.com/eve/v1/callback/tok123", {
       body: JSON.stringify({
         callId: "call-1",
-        kind: "session.completed",
+        kind: "completed",
         output: "done",
         sessionId: "remote-session",
         subagentName: "research",
@@ -169,7 +169,7 @@ describe("fireSessionCallbackStep", () => {
           code: "SESSION_FAILED",
           message: "remote exploded",
         },
-        kind: "session.failed",
+        kind: "failed",
         sessionId: "remote-session",
         subagentName: "research",
       }),

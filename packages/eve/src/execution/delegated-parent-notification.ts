@@ -171,7 +171,7 @@ async function postSettledTurnCallback(input: {
       payload: {
         callId: input.result.callId,
         error: input.result.output,
-        kind: "turn.failed",
+        kind: "failed",
         sessionId: input.sessionId,
         subagentName: input.result.subagentName,
       },
@@ -182,14 +182,14 @@ async function postSettledTurnCallback(input: {
 
   const payload: {
     callId: string;
-    kind: "turn.completed";
+    kind: "completed";
     output: unknown;
     sessionId: string;
     subagentName: string;
     usage?: TokenUsage;
   } = {
     callId: input.result.callId,
-    kind: "turn.completed",
+    kind: "completed",
     output: input.result.output,
     sessionId: input.sessionId,
     subagentName: input.result.subagentName,
