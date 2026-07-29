@@ -36,7 +36,11 @@ export interface DeployProjectOptions {
   skip?: boolean;
   /**
    * Run even without a planned or detected project, linking interactively from
+<<<<<<< HEAD
    * inside `perform` (the `eve add channel/slack` composition; onboarding always has
+=======
+   * inside `perform` (the former channel setup composition; onboarding always has
+>>>>>>> d4584c90 (feat(eve): add guided Photon setup)
    * a plan or skips deploy with the channels).
    */
   ensureLinkedProject?: "interactive-vercel-link";
@@ -75,14 +79,22 @@ export interface DeployProjectPayload {
  * The project was linked up front by the link box, so `perform` reuses
  * `state.project` and never triggers a second interactive `vercel link` (the
  * #1020 deadlock). When no resolution exists (no link box ran, e.g. the
+<<<<<<< HEAD
  * `eve add channel/slack` composition), it falls back to the interactive bare
+=======
+ * former channel setup composition), it falls back to the interactive bare
+>>>>>>> d4584c90 (feat(eve): add guided Photon setup)
  * `vercel link`, or throws {@link HumanActionRequiredError} headlessly.
  *
  * Once the project is linked, {@link syncHostFrameworkPreset} runs before the
  * deploy so a project that gained a host framework (e.g. a web channel) builds
  * the host app instead of the stale `eve` agent preset. It is a no-op for a
  * plain agent (no host framework on disk) or an already-correct preset, so
+<<<<<<< HEAD
  * every deploy surface — `eve add channel/slack`, the dev TUI `/deploy`, onboarding —
+=======
+ * every deploy surface — the dev TUI `/deploy` and onboarding —
+>>>>>>> d4584c90 (feat(eve): add guided Photon setup)
  * gets the reconcile without composing a separate box.
  */
 export function deployProject(

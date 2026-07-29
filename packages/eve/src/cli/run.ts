@@ -206,7 +206,13 @@ function createCliProgram(logger: CliLogger, runtime: CliRuntimeOverrides): Comm
 
   program
     .command("channels")
+<<<<<<< HEAD
     .description("Manage user-authored channels in the current project.")
+=======
+    .description("Manage user-authored channels in the current project.");
+
+  channels
+>>>>>>> d4584c90 (feat(eve): add guided Photon setup)
     .command("list")
     .description("List user-authored channels in the current project.")
     .option("--json", "Output as JSON")

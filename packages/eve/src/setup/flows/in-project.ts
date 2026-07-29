@@ -12,7 +12,11 @@ import type { OutputSink } from "../step.js";
  * named X" row), and the resolved in-place project path. The channels flow
  * seeds its own state instead — it must keep the default empty agent name so
  * the Slack connector slug falls back to the package.json name, exactly like
+<<<<<<< HEAD
  * `eve add channel/slack`.
+=======
+ * `eve add`.
+>>>>>>> d4584c90 (feat(eve): add guided Photon setup)
  */
 export function inProjectSetupState(
   appRoot: string,

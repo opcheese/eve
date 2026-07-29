@@ -28,7 +28,10 @@ export interface AgentHeaderInput {
  * slash commands, so callers only attach a tip to local `eve dev` sessions.
  */
 export const AGENT_HEADER_TIPS: readonly string[] = [
+<<<<<<< HEAD
   "Use /add to install integrations from the registry.",
+=======
+>>>>>>> d4584c90 (feat(eve): add guided Photon setup)
   "Use /deploy to see your agent go live.",
   "Type /help to see every command.",
 ];

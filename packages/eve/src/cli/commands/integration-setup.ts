@@ -8,6 +8,12 @@ import {
   channelSetupIntegration,
   createChannelSetupUi,
 } from "#setup/integrations/channels/index.js";
+import type { PhotonSetupDeps } from "#setup/photon-setup.js";
+import {
+  describePhotonSetupEnvironment,
+  photonSetupEnvironment,
+} from "#setup/photon-setup-environment.js";
+import { createPhotonSetupUi, photonSetupIntegration } from "#setup/photon-setup-integrations.js";
 import { detectDeployment, projectResolutionFromDeployment } from "#setup/project-resolution.js";
 import { createPrompter, type Prompter } from "#setup/prompter.js";
 import { isEveProject, type ChannelKind } from "#setup/scaffold/index.js";
@@ -19,6 +25,7 @@ import type { RegistryCommandLogger } from "./registry.js";
 
 export interface IntegrationSetupOptions {
   yes?: boolean;
+  signal?: AbortSignal;
 }
 
 export interface IntegrationSetupDependencies {
@@ -26,6 +33,7 @@ export interface IntegrationSetupDependencies {
   detectDeployment: typeof detectDeployment;
   getVercelAuthStatus: typeof getVercelAuthStatus;
   addChannelsDeps?: AddChannelsDeps;
+  photonDeps?: PhotonSetupDeps;
 }
 
 const defaultIntegrationSetupDependencies: IntegrationSetupDependencies = {
@@ -33,7 +41,7 @@ const defaultIntegrationSetupDependencies: IntegrationSetupDependencies = {
   getVercelAuthStatus,
 };
 
-/** Runs a built-in integration setup after its registry payload is installed. */
+/** Runs built-in integration setup after its registry payload is installed. */
 export async function runIntegrationSetupCommand(
   logger: RegistryCommandLogger,
   appRoot: string,
@@ -48,21 +56,40 @@ export async function runIntegrationSetupCommand(
   }
 
   try {
-    if (kind !== "slack" && kind !== "web") {
+    if (kind !== "photon" && kind !== "slack" && kind !== "web") {
       throw new Error(
         `Integration setup "${kind}" is not available in this version of eve. Upgrade eve and try again.`,
       );
     }
-    const channelKind: ChannelKind = kind;
     const prompter = dependencies.createPrompter?.() ?? createPrompter();
+    const [deployment, authStatus] = await Promise.all([
+      dependencies.detectDeployment(appRoot, { signal: options.signal }),
+      dependencies.getVercelAuthStatus(appRoot, { signal: options.signal }),
+    ]);
+    const project = projectResolutionFromDeployment(deployment);
+
+    if (kind === "photon") {
+      const integration = photonSetupIntegration();
+      prompter.intro(`Set up ${integration.label}`);
+      prompter.log.message("Checking Vercel setup...");
+      const environment = photonSetupEnvironment(authStatus, project);
+      prompter.log.info(describePhotonSetupEnvironment(environment));
+      const result = await integration.setup({
+        environment,
+        state: { agentName: "", project, projectPath: appRoot },
+        ui: createPhotonSetupUi({ asker: interactiveAsker(prompter), prompter }),
+        photonDeps: dependencies.photonDeps,
+        signal: options.signal,
+      });
+      if (result.kind === "cancelled") return;
+      prompter.outro("Integration set up.");
+      return;
+    }
+
+    const channelKind: ChannelKind = kind;
     const integration = channelSetupIntegration(channelKind);
     prompter.intro(`Set up ${integration.label}`);
     prompter.log.message("Checking Vercel setup...");
-    const [deployment, authStatus] = await Promise.all([
-      dependencies.detectDeployment(appRoot),
-      dependencies.getVercelAuthStatus(appRoot),
-    ]);
-    const project = projectResolutionFromDeployment(deployment);
     const environment = channelSetupEnvironment(authStatus, project);
     prompter.log.info(describeChannelSetupEnvironment(environment));
     const result = await integration.setup({
@@ -78,6 +105,7 @@ export async function runIntegrationSetupCommand(
       presetPortableCredentials: options.yes ? true : undefined,
       skipDependencyMutation: true,
       deps: dependencies.addChannelsDeps,
+      signal: options.signal,
     });
     if (result.kind === "cancelled" && process.env.EVE_SETUP === "1") process.exitCode = 130;
     prompter.outro(result.kind === "done" ? "Integration set up." : "No changes made.");

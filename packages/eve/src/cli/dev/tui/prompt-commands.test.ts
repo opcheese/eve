@@ -93,7 +93,11 @@ describe("promptCommandsFor", () => {
   it("exposes project commands only for local sessions", () => {
     const names = promptCommandsFor("local").map((command) => command.name);
     expect(names).toContain("model");
+<<<<<<< HEAD
     expect(names).toContain("add");
+=======
+    expect(names).toContain("connect");
+>>>>>>> d4584c90 (feat(eve): add guided Photon setup)
     expect(names).toContain("deploy");
     expect(names).toContain("vc:install");
     expect(names).toContain("vc:login");
@@ -106,7 +110,11 @@ describe("promptCommandsFor", () => {
     expect(names).toContain("vc:login");
     expect(names).not.toContain("vc:auth");
     expect(names).not.toContain("model");
+<<<<<<< HEAD
     expect(names).not.toContain("add");
+=======
+    expect(names).not.toContain("connect");
+>>>>>>> d4584c90 (feat(eve): add guided Photon setup)
     expect(names).not.toContain("deploy");
   });
 
