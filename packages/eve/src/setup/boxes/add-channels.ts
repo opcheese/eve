@@ -322,7 +322,9 @@ export function addChannels(
     // own the terminal. Piping its prompt through the rail renderer line-buffers
     // the unterminated question and deadlocks the CLI waiting on hidden input.
     log.message("Linking this directory to a Vercel project...");
-    if (!(await deps.runVercel(["link"], { cwd: projectPath, signal }))) {
+    const link = () => deps.runVercel(["link"], { cwd: projectPath, signal });
+    const linked = await (options.prompter.withInheritedStdio?.(link) ?? link());
+    if (!linked) {
       signal?.throwIfAborted();
       throw new Error("Vercel project linking failed. Slackbot creation did not start.");
     }

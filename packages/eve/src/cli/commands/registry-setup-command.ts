@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { findPackageJSON } from "node:module";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
@@ -70,13 +70,27 @@ export async function runRegistrySetupCommand(
       env: { ...process.env, EVE_SETUP: "1", EVE_SETUP_ITEM: item },
       stdio: "inherit",
     });
-    child.once("error", reject);
+    let settled = false;
+    const stop = () => terminateChild(child);
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+    const cleanup = () => {
+      process.off("SIGINT", stop);
+      process.off("SIGTERM", stop);
+    };
+    child.once("error", (error) => {
+      cleanup();
+      reject(error);
+    });
     child.once("close", (code, signal) => {
+      cleanup();
+      if (settled) return;
+      settled = true;
       if (code === 0) {
         resolveResult("completed");
         return;
       }
-      if (code === 130 || signal === "SIGINT") {
+      if (code === 130 || signal === "SIGINT" || signal === "SIGTERM") {
         resolveResult("cancelled");
         return;
       }
@@ -89,4 +103,14 @@ export async function runRegistrySetupCommand(
       );
     });
   });
+}
+
+function terminateChild(child: ChildProcess): void {
+  if (process.platform !== "win32" && child.pid !== undefined) {
+    try {
+      process.kill(-child.pid, "SIGINT");
+      return;
+    } catch {}
+  }
+  child.kill("SIGINT");
 }

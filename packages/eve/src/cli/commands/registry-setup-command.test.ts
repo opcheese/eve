@@ -15,7 +15,7 @@ vi.mock("node:module", () => ({ findPackageJSON }));
 vi.mock("node:child_process", () => ({ spawn }));
 
 function childThatCloses(code: number | null, signal: NodeJS.Signals | null = null) {
-  const child = new EventEmitter();
+  const child = Object.assign(new EventEmitter(), { kill: vi.fn(), pid: undefined });
   setTimeout(() => child.emit("close", code, signal), 0);
   return child;
 }
@@ -86,6 +86,23 @@ describe("runRegistrySetupCommand", () => {
         "channel/slack",
       ),
     ).resolves.toBe("cancelled");
+  });
+
+  it("cancels the setup child when the parent receives SIGINT", async () => {
+    const child = Object.assign(new EventEmitter(), { kill: vi.fn(), pid: undefined });
+    spawn.mockReturnValue(child);
+    const setup = runRegistrySetupCommand(
+      "/project",
+      { package: "@acme/slack", bin: "acme-slack", args: ["setup"] },
+      "channel/slack",
+    );
+
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce());
+    process.emit("SIGINT");
+    expect(child.kill).toHaveBeenCalledWith("SIGINT");
+    child.emit("close", null, "SIGINT");
+
+    await expect(setup).resolves.toBe("cancelled");
   });
 
   it("resolves string-form bin using the installed package's unscoped name", async () => {
