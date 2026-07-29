@@ -12,7 +12,7 @@ const PARALLEL_ACTION_INSTRUCTION =
   "Tool execution\nA single tool or subagent call runs as one serial action. If you call multiple independent tools or subagents in one response, eve treats that batch as parallel work. Only batch work that is independent and does not rely on another call in the same response.";
 
 const AGENT_MESSAGING_INSTRUCTION =
-  "Agent messaging\nDelegated agents stay available after they answer. The system-message `<agents>` list shows each one's `agentId`, name, and latest status. Pass `agentId` to the same subagent tool to continue that agent's session instead of starting a new one.";
+  "Agent messaging\nAgents you have already delegated to stay available after they answer. The system-message `<agents>` list is only a record of those existing agents — their `agentId`, name, and latest status. It does not limit which subagent tools you can call: your tool list is the source of truth, and any subagent tool can always be called without `agentId` to start a new agent, including when the `<agents>` list is empty or absent. Pass `agentId` to the same subagent tool only to continue one of those existing agents' sessions.";
 
 /**
  * Input for composing the base authored instructions prompt for one

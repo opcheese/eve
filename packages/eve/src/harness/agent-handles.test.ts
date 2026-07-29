@@ -100,7 +100,9 @@ describe("renderAgentsSnippet", () => {
       ],
     });
 
-    expect(snippet.startsWith(`${AGENTS_SNIPPET_LABEL}\n<agents>`)).toBe(true);
+    expect(snippet.startsWith(AGENTS_SNIPPET_LABEL)).toBe(true);
+    expect(snippet).toContain("does not restrict which subagent tools");
+    expect(snippet).toContain("<agents>");
     expect(snippet).toContain(
       '<agent id="ag_research:visible-id" name="research">waiting for input</agent>',
     );

@@ -126,7 +126,13 @@ export function renderAgentsSnippet(store: AgentHandleStore): string {
     (handle) =>
       `<agent id="${escapeXml(handle.id)}" name="${escapeXml(handle.name)}">${escapeXml(handle.lastStatus ?? "(no status)")}</agent>`,
   );
-  return [AGENTS_SNIPPET_LABEL, "<agents>", ...agents, "</agents>"].join("\n");
+  return [
+    AGENTS_SNIPPET_LABEL,
+    "Existing delegated agents you can continue via `agentId`. This list does not restrict which subagent tools you can call; any subagent tool can be called without `agentId` to start a new agent.",
+    "<agents>",
+    ...agents,
+    "</agents>",
+  ].join("\n");
 }
 
 function escapeXml(value: string): string {
