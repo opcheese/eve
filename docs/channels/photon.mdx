@@ -5,10 +5,11 @@ description: Connect an eve agent to iMessage through Photon.
 
 Use `photonChannel` to receive and reply to iMessages through a Photon project.
 
-For Vercel deployments, run `eve add channel/photon`. It creates or uses a
-Photon project, registers your phone number, creates a Vercel Connect
-connector, and configures Photon’s webhook through Connect. The channel resolves
-credentials lazily when the adapter first initializes:
+Run `eve add channel/photon` to create or use a Photon project and register
+your phone number. It then asks whether to configure Vercel Connect or portable
+credentials. With Vercel Connect, eve creates the connector and configures
+Photon’s webhook through Connect. The channel resolves credentials lazily when
+the adapter first initializes:
 
 ```ts title="agent/channels/photon.ts"
 import { connectPhotonCredentials } from "@vercel/connect/eve";
@@ -44,16 +45,18 @@ trusted-forwarder verifier.
 
 ## Other hosts
 
-For a host without Vercel Connect, configure Photon manually:
+For a host without Vercel Connect, choose **Use portable credentials** during
+`eve add channel/photon`. eve scaffolds the channel and writes
+`IMESSAGE_PROJECT_ID` and `IMESSAGE_PROJECT_SECRET` to `.env.local`.
 
-1. Create a Photon iMessage project and register the phone number that will send
-   and receive messages.
-2. Create a Photon webhook for your public `https://…/eve/v1/photon` URL and
-   save its signing secret.
+After deploying the agent:
+
+1. Create a Photon webhook for your public `https://…/eve/v1/photon` URL.
+2. Copy its signing secret into `IMESSAGE_WEBHOOK_SECRET`.
 3. Set `IMESSAGE_PROJECT_ID`, `IMESSAGE_PROJECT_SECRET`, and
    `IMESSAGE_WEBHOOK_SECRET` in the host’s encrypted environment variables.
 
-Then configure the channel with lazy environment-backed credentials:
+To configure the channel by hand, use lazy environment-backed credentials:
 
 ```ts title="agent/channels/photon.ts"
 import { photonChannel } from "eve/channels/photon";

@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import { text } from "./ask.js";
+import { appendEnv } from "./append-env.js";
 import type { PhotonSetupIntegration } from "./photon-setup-integration.js";
 import { provisionPhotonConnector } from "./photon-connect.js";
 import {
@@ -9,44 +10,54 @@ import {
   validatePhotonPhoneNumber,
   type PhotonManagedProject,
 } from "./photon-management.js";
-import { readProjectLink } from "./project-resolution.js";
 import { openUrl } from "./primitives/open-url.js";
 import { deriveSlackConnectorSlug } from "./scaffold/index.js";
 import { writeTextFile } from "./scaffold/files.js";
 import { WizardCancelledError } from "./step.js";
-import { linkProject, pickProject, pickTeam } from "./vercel-project.js";
-import { createPromptCommandOutput } from "./cli/index.js";
+import { ensureLinkedVercelProject } from "./vercel-project.js";
 
 interface PhotonSetupPlan {
+  credentials: "vercel-connect" | "environment";
   photonProject: "create" | { projectId: string; projectSecret: string };
   photonProjectName?: string;
 }
 
 export interface PhotonSetupDeps {
+  appendEnv: typeof appendEnv;
   deriveConnectorSlug: typeof deriveSlackConnectorSlug;
-  linkProject: typeof linkProject;
+  ensureLinkedVercelProject: typeof ensureLinkedVercelProject;
   openUrl: typeof openUrl;
-  pickProject: typeof pickProject;
-  pickTeam: typeof pickTeam;
   provisionConnector: typeof provisionPhotonConnector;
   provisionProject: typeof provisionPhotonProject;
-  readProjectLink: typeof readProjectLink;
   useProject: typeof usePhotonProject;
   writeTextFile: typeof writeTextFile;
 }
 
 const defaultDeps: PhotonSetupDeps = {
+  appendEnv,
   deriveConnectorSlug: deriveSlackConnectorSlug,
-  linkProject,
+  ensureLinkedVercelProject,
   openUrl,
-  pickProject,
-  pickTeam,
   provisionConnector: provisionPhotonConnector,
   provisionProject: provisionPhotonProject,
-  readProjectLink,
   useProject: usePhotonProject,
   writeTextFile,
 };
+
+const PORTABLE_TEMPLATE = `import { photonChannel } from "eve/channels/photon";
+
+async function photonCredentials() {
+  const projectId = process.env.IMESSAGE_PROJECT_ID;
+  const projectSecret = process.env.IMESSAGE_PROJECT_SECRET;
+  if (!projectId || !projectSecret) throw new Error("Photon project credentials are required.");
+  return { projectId, projectSecret };
+}
+
+export default photonChannel({
+  credentials: photonCredentials,
+  webhookSecret: process.env.IMESSAGE_WEBHOOK_SECRET,
+});
+`;
 
 function connectTemplate(connectorUid: string): string {
   return `import { connectPhotonCredentials } from "@vercel/connect/eve";
@@ -120,12 +131,32 @@ async function chooseSetupPlan(
   context: Parameters<PhotonSetupIntegration["setup"]>[0],
 ): Promise<PhotonSetupPlan | "cancelled"> {
   try {
-    if (context.environment.vercel.kind === "unavailable") {
+    const destination = await context.ui.prompter.select<"vercel" | "portable">({
+      message: "How would you like to configure Photon?",
+      options: [
+        {
+          value: "vercel",
+          label: "Set up Vercel Connect",
+          hint:
+            context.environment.vercel.kind === "available"
+              ? "Link this project and configure Photon automatically"
+              : "Log in to Vercel and link this project",
+        },
+        {
+          value: "portable",
+          label: "Use portable credentials",
+          hint: "Configure the Photon webhook manually after deployment",
+        },
+      ],
+      initialValue: context.environment.vercel.kind === "available" ? "vercel" : "portable",
+    });
+    if (destination === "vercel" && context.environment.vercel.kind === "unavailable") {
       throw new Error(
-        "Guided Photon setup requires Vercel Connect. Configure Photon manually for another host; see https://eve.dev/docs/channels/photon.",
+        "Vercel Connect requires an authenticated Vercel CLI. Run `vercel login`, then retry Photon setup.",
       );
     }
-    return choosePhotonProject(context);
+    const photon = await choosePhotonProject(context);
+    return { credentials: destination === "vercel" ? "vercel-connect" : "environment", ...photon };
   } catch (error) {
     if (error instanceof WizardCancelledError) return "cancelled";
     throw error;
@@ -153,34 +184,6 @@ async function resolvePhotonProject(
   });
 }
 
-async function ensureVercelProject(
-  context: Parameters<PhotonSetupIntegration["setup"]>[0],
-  projectRoot: string,
-  slug: string,
-  deps: PhotonSetupDeps,
-) {
-  const existing = await deps.readProjectLink(projectRoot);
-  if (existing !== undefined) return existing;
-  const team = await deps.pickTeam(context.ui.prompter, projectRoot, undefined, {
-    signal: context.signal,
-  });
-  const spec = await deps.pickProject(context.ui.prompter, projectRoot, team, {
-    allowCreateWhenEmpty: true,
-    suggestedName: slug,
-    signal: context.signal,
-  });
-  await deps.linkProject(
-    context.ui.prompter,
-    projectRoot,
-    spec,
-    createPromptCommandOutput(context.ui.prompter.log),
-    { signal: context.signal },
-  );
-  const linked = await deps.readProjectLink(projectRoot);
-  if (linked === undefined) throw new Error("Vercel project linking failed. Photon setup stopped.");
-  return linked;
-}
-
 async function setupPhoton(
   context: Parameters<PhotonSetupIntegration["setup"]>[0],
   plan: PhotonSetupPlan,
@@ -199,19 +202,35 @@ async function setupPhoton(
   const managedProject = await resolvePhotonProject(context, plan, phoneNumber, deps);
   try {
     const channelPath = join(projectRoot, "agent/channels/photon.ts");
-    const slug = await deps.deriveConnectorSlug(projectRoot, context.state.agentName);
-    const project = await ensureVercelProject(context, projectRoot, slug, deps);
-    const connector = await deps.provisionConnector({
-      credentials: managedProject,
-      log: context.ui.prompter.log,
-      project,
-      projectRoot,
-      slug,
-      signal: context.signal,
-    });
-    await deps.writeTextFile(channelPath, connectTemplate(connector.uid), {
-      force: context.force,
-    });
+    if (plan.credentials === "vercel-connect") {
+      const slug = await deps.deriveConnectorSlug(projectRoot, context.state.agentName);
+      const project = await deps.ensureLinkedVercelProject({
+        projectRoot,
+        prompter: context.ui.prompter,
+        signal: context.signal,
+      });
+      const connector = await deps.provisionConnector({
+        credentials: managedProject,
+        log: context.ui.prompter.log,
+        project,
+        projectRoot,
+        slug,
+        signal: context.signal,
+      });
+      await deps.writeTextFile(channelPath, connectTemplate(connector.uid), {
+        force: context.force,
+      });
+    } else {
+      await deps.appendEnv(join(projectRoot, ".env.local"), {
+        IMESSAGE_PROJECT_ID: managedProject.projectId,
+        IMESSAGE_PROJECT_SECRET: managedProject.projectSecret,
+      });
+      await deps.writeTextFile(channelPath, PORTABLE_TEMPLATE, { force: context.force });
+      context.ui.nextSteps([
+        "Deploy the agent, then create a Photon webhook pointing to https://<your-host>/eve/v1/photon.",
+        "Copy the webhook signing secret into IMESSAGE_WEBHOOK_SECRET, alongside IMESSAGE_PROJECT_ID and IMESSAGE_PROJECT_SECRET, in your host's encrypted environment variables.",
+      ]);
+    }
     context.ui.prompter.log.success("Scaffolded channel: photon");
     if (managedProject.assignedPhoneNumber !== undefined) {
       context.ui.prompter.note(managedProject.assignedPhoneNumber, "Text your agent", {

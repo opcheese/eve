@@ -143,11 +143,7 @@ export function deployProject(
 
       // The directory is now linked, so align the project's Framework Preset with
       // the host framework on disk before deploying — deploy is deliberately the
-<<<<<<< HEAD
       // only place this server-side setting is touched, so a local integration add
-=======
-      // only place this server-side setting is touched, so a local `/channels` add
->>>>>>> be3b1c95 (fix(eve): resolve Photon setup rebase conflicts)
       // never mutates deployed settings unless the user is actively deploying.
       // Best-effort and a no-op for a plain agent or an already-correct preset.
       await deps.syncHostFrameworkPreset(

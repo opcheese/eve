@@ -22,19 +22,11 @@ export function describeChannelSetupEnvironment(environment: ChannelSetupEnviron
   }
   switch (environment.vercel.reason) {
     case "logged-out":
-<<<<<<< HEAD
       return "No authenticated Vercel account found; choose Vercel Connect or portable credentials.";
     case "cli-missing":
       return "Vercel CLI not found; choose Vercel Connect or portable credentials.";
     case "unavailable":
       return "Could not verify the Vercel account; choose Vercel Connect or portable credentials.";
-=======
-      return "No authenticated Vercel account found; using portable channel setup.";
-    case "cli-missing":
-      return "Vercel CLI not found; using portable channel setup.";
-    case "unavailable":
-      return "Could not verify the Vercel account; using portable channel setup.";
->>>>>>> 98c81ace (fix(eve): resolve Photon setup rebase conflicts)
   }
 }
 

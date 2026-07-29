@@ -102,7 +102,6 @@ export async function runIntegrationSetupCommand(
       },
       ui: createChannelSetupUi({ asker: interactiveAsker(prompter), prompter }),
       presetCreateSlackbot: options.yes ? true : undefined,
-      presetPortableCredentials: options.yes ? true : undefined,
       skipDependencyMutation: true,
       deps: dependencies.addChannelsDeps,
       signal: options.signal,

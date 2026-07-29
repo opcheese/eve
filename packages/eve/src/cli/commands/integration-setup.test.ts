@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  parseIntegrationSetupInvocation,
-  runIntegrationSetupCommand,
-} from "./integration-setup.js";
+import type { AddChannelsDeps } from "#setup/integrations/channels/setup.js";
+
+import { runIntegrationSetupCommand } from "./integration-setup.js";
 import type { RegistryCommandLogger } from "./registry.js";
 
 const { isEveProject } = vi.hoisted(() => ({ isEveProject: vi.fn(async () => true) }));
@@ -22,56 +21,45 @@ afterEach(() => {
   process.exitCode = undefined;
 });
 
-describe("parseIntegrationSetupInvocation", () => {
-  it("parses trusted registry setup invocations", () => {
-    expect(
-      parseIntegrationSetupInvocation({
-        command: "eve",
-        args: ["integration", "setup", "photon", "--yes"],
-      }),
-    ).toEqual({ kind: "channel", channel: "photon", yes: true });
-<<<<<<< HEAD
-  });
-
-  it("parses connection setup invocations", () => {
-    expect(
-      parseIntegrationSetupInvocation({
-        command: "eve",
-        args: ["integration", "connect", "linear", "mcp.linear.app"],
-      }),
-    ).toEqual({ kind: "connection", slug: "linear", service: "mcp.linear.app" });
-=======
->>>>>>> 89831392 (fix(eve): resolve Photon setup rebase conflicts)
-  });
-
-  it("rejects commands and flags outside the trusted grammar", () => {
-    expect(
-<<<<<<< HEAD
-      parseIntegrationSetupInvocation({
-        command: "sh",
-        args: ["integration", "setup", "photon"],
-      }),
-=======
-      parseIntegrationSetupInvocation({ command: "sh", args: ["integration", "setup", "photon"] }),
->>>>>>> 89831392 (fix(eve): resolve Photon setup rebase conflicts)
-    ).toBeUndefined();
-    expect(
-      parseIntegrationSetupInvocation({
-        command: "eve",
-        args: ["integration", "setup", "photon", "--force"],
-      }),
-    ).toBeUndefined();
-  });
-});
-
 describe("runIntegrationSetupCommand", () => {
-  it("rejects setup kinds outside Photon", async () => {
+  it("does not let --yes select portable Slack credentials", async () => {
+    const output = logger();
+    const ensureChannel = vi.fn<AddChannelsDeps["ensureChannel"]>();
+
+    await runIntegrationSetupCommand(
+      output,
+      "/project",
+      "slack",
+      { yes: true },
+      {
+        detectDeployment: vi.fn(async () => ({ state: "unlinked" as const })),
+        getVercelAuthStatus: vi.fn(async () => "logged-out" as const),
+        createPrompter: () => {
+          throw new Error("Slack credential selection should remain interactive.");
+        },
+        addChannelsDeps: {
+          ensureChannel,
+          deriveSlackConnectorSlug: vi.fn(),
+          provisionSlackbot: vi.fn(),
+          reconcileSlackUid: vi.fn(),
+          detectPackageManager: vi.fn(),
+          runPackageManagerInstall: vi.fn(),
+          ensureLinkedVercelProject: vi.fn(),
+        },
+      },
+    );
+
+    expect(output.errors).toEqual(["Slack credential selection should remain interactive."]);
+    expect(ensureChannel).not.toHaveBeenCalled();
+  });
+
+  it("rejects unsupported setup kinds", async () => {
     const output = logger();
 
-    await runIntegrationSetupCommand(output, "/project", "web");
+    await runIntegrationSetupCommand(output, "/project", "discord");
 
     expect(output.errors).toEqual([
-      'Integration setup "web" is not available in this version of eve. Upgrade eve and try again.',
+      'Integration setup "discord" is not available in this version of eve. Upgrade eve and try again.',
     ]);
   });
 });

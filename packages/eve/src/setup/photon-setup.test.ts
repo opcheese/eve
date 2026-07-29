@@ -17,26 +17,24 @@ function asker(answers: Record<string, string>): Asker {
 
 function deps(): PhotonSetupDeps {
   return {
+    appendEnv: vi.fn(async () => ({ written: [], skipped: [] })),
     deriveConnectorSlug: vi.fn(async () => "agent" as never),
-    linkProject: vi.fn(),
+    ensureLinkedVercelProject: vi.fn(async () => ({ orgId: "team-id", projectId: "project-id" })),
     openUrl: vi.fn(),
-    pickProject: vi.fn(),
-    pickTeam: vi.fn(),
     provisionConnector: vi.fn(),
     provisionProject: vi.fn(async () => ({
       projectId: "project-id",
       projectSecret: "project-secret",
       cleanup: vi.fn(async () => {}),
     })),
-    readProjectLink: vi.fn(),
     useProject: vi.fn(),
     writeTextFile: vi.fn(async () => {}),
   };
 }
 
 describe("Photon setup", () => {
-  it("directs hosts without Vercel Connect to manual Photon setup", async () => {
-    const fake = createFakePrompter();
+  it("scaffolds portable credentials when Vercel Connect is unavailable", async () => {
+    const fake = createFakePrompter({ single: () => "portable" });
     const effects = deps();
 
     await expect(
@@ -47,11 +45,40 @@ describe("Photon setup", () => {
           project: { kind: "unresolved" },
           projectPath: "/project",
         },
-        ui: createPhotonSetupUi({ asker: asker({}), prompter: fake.prompter }),
+        ui: createPhotonSetupUi({
+          asker: asker({ "photon-phone-number": "+15551234567" }),
+          prompter: fake.prompter,
+        }),
         photonDeps: effects,
       }),
-    ).rejects.toThrow("requires Vercel Connect");
+    ).resolves.toMatchObject({ kind: "done" });
 
-    expect(effects.provisionProject).not.toHaveBeenCalled();
+    expect(effects.appendEnv).toHaveBeenCalledWith("/project/.env.local", {
+      IMESSAGE_PROJECT_ID: "project-id",
+      IMESSAGE_PROJECT_SECRET: "project-secret",
+    });
+    expect(effects.provisionConnector).not.toHaveBeenCalled();
+    expect(effects.writeTextFile).toHaveBeenCalledWith(
+      "/project/agent/channels/photon.ts",
+      expect.stringContaining("IMESSAGE_WEBHOOK_SECRET"),
+      { force: undefined },
+    );
+  });
+
+  it("requires Vercel login when Connect is selected without an authenticated CLI", async () => {
+    const fake = createFakePrompter({ single: () => "vercel" });
+
+    await expect(
+      PHOTON_CHANNEL_SETUP.setup({
+        environment: photonSetupEnvironment("cli-missing", { kind: "unresolved" }),
+        state: {
+          agentName: "agent",
+          project: { kind: "unresolved" },
+          projectPath: "/project",
+        },
+        ui: createPhotonSetupUi({ asker: asker({}), prompter: fake.prompter }),
+        photonDeps: deps(),
+      }),
+    ).rejects.toThrow("vercel login");
   });
 });

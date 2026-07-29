@@ -70,7 +70,12 @@ function createData(credentials: PhotonProjectCredentials): string {
 }
 
 function requireCreatedConnector(result: RunVercelCaptureResult): PhotonConnectorRef {
-  if (!result.ok) throw new Error("Photon connector creation failed.");
+  if (!result.ok) {
+    const detail = result.stderr?.trim() || result.stdout.trim();
+    throw new Error(
+      detail ? `Photon connector creation failed: ${detail}` : "Photon connector creation failed.",
+    );
+  }
   const connector = parseCreatedPhotonConnector(result.stdout);
   if (connector === undefined) {
     throw new Error("Vercel returned an invalid Photon connector after creation.");

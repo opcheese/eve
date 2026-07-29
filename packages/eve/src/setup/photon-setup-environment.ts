@@ -22,11 +22,11 @@ export function describePhotonSetupEnvironment(environment: PhotonSetupEnvironme
   }
   switch (environment.vercel.reason) {
     case "logged-out":
-      return "No authenticated Vercel account found; using portable Photon setup.";
+      return "No authenticated Vercel account found; choose Vercel Connect or portable Photon credentials.";
     case "cli-missing":
-      return "Vercel CLI not found; using portable Photon setup.";
+      return "Vercel CLI not found; choose Vercel Connect or portable Photon credentials.";
     case "unavailable":
-      return "Could not verify the Vercel account; using portable Photon setup.";
+      return "Could not verify the Vercel account; choose Vercel Connect or portable Photon credentials.";
   }
 }
 
