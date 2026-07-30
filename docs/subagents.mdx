@@ -110,6 +110,33 @@ Cancelling a parent turn also requests cancellation of every active child it sta
 
 Subagent model calls automatically retry classified transient provider failures, including overload errors delivered after a stream starts. eve makes at most three fresh model-call attempts, repeating only the current uncommitted call so completed earlier steps, tool results, and sandbox work remain available to the child. Other recoverable task errors fall back to Workflow's durable step retry from the last committed session snapshot. Exhausting the transient model-call attempts or the dedicated empty-response reissue returns one failed task result instead of stacking both retry budgets; terminal errors fail immediately.
 
+## Modify an agent during local development
+
+An explicitly declared selfmod subagent lets you iterate on an agent by talking to it while a locally owned `eve dev` server is running:
+
+```ts title="agent/subagents/selfmod.ts"
+import { defineSelfModifyingAgent } from "eve/extensions/selfmod";
+
+export default defineSelfModifyingAgent({
+  development: true,
+  description:
+    "Delegate here immediately when the developer asks to change this agent. Do not inspect the source first.",
+  instructions: "Keep edits minimal.",
+});
+```
+
+The `development: true` literal is required as an explicit acknowledgement. `description` is parent-facing: it tells the root when to delegate. `instructions` is child-facing: it tells selfmod how to perform work after delegation. The default description tells the root to delegate source-change requests immediately, and eve also adds a development-only root instruction not to inspect or verify authored source with the root's shell and file tools before or after delegation. The root sandbox remains available for unrelated work.
+
+In local development, `selfmod` receives the standard sandbox file and shell tools with `/workspace` mapped directly to the real authored agent directory. Its writes modify agent files on disk and flow through the existing development watcher; the current turn stays on its original runtime generation, and the next turn uses a successfully rebuilt generation. Invalid edits leave the previous generation serving and appear as rebuild errors in the `eve dev` output.
+
+This capability is omitted from hosted builds: its subagent node, tool, and modules do not enter production artifacts. It is root-only and cannot be declared inside another subagent.
+
+The shell is the pure-JavaScript just-bash interpreter, not a host shell. It cannot run `git`, `node`, package managers, or typechecking commands. Files outside the authored agent directory are not mounted, and path traversal or symlinks cannot escape that directory. File contents read by the agent are sent to the configured model provider, so do not enable selfmod when the authored agent source should not reach that provider.
+
+Restricting the mount to the agent directory means selfmod cannot update application-level files such as `package.json`, lockfiles, TypeScript configuration, environment files, evals outside `agent/`, frontend code, or a sibling workspace extension's source. It therefore cannot install a dependency or complete changes that require coordinated edits outside the authored agent tree; make those changes yourself or use a separately permissioned coding workflow.
+
+Optional `model` and `reasoning` values override the root defaults for the child.
+
 ## When to split
 
 Split out a subagent when the task needs a different prompt or specialist role, a narrower tool surface, or its own runtime context. Don't reach for one when a [skill](./skills) would do. If the agent can keep its identity and needs only an optional procedure, a skill is the lighter choice.
