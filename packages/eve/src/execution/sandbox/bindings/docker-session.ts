@@ -18,6 +18,15 @@ import type {
 const DOCKER_SPAWN_PID_FILE_PREFIX = "/tmp/.eve-sbx-spawn-";
 
 /**
+ * Seconds a Docker-backed sandbox command may run before it is killed.
+ *
+ * Generous on purpose: firing early is far worse than firing late, because a
+ * bound that trips mid-suite reports a failure the command would not otherwise
+ * have had. Override with `SEAT_COMMAND_TIMEOUT_S`.
+ */
+const DEFAULT_SANDBOX_COMMAND_TIMEOUT_S = 1800;
+
+/**
  * Recursive in-container process-tree kill, written against `/proc`
  * directly so it only depends on bash (already a hard requirement) and
  * not on `pgrep`/`ps` being present in the image. Receives the pid
@@ -85,10 +94,31 @@ export function createDockerInternalSession(input: {
       // natural exit it removes the file and preserves the inner
       // command's exit code.
       const pidFilePath = `${DOCKER_SPAWN_PID_FILE_PREFIX}${randomUUID()}.pid`;
+      const timeoutSeconds =
+        Number(process.env.SEAT_COMMAND_TIMEOUT_S) > 0
+          ? Number(process.env.SEAT_COMMAND_TIMEOUT_S)
+          : DEFAULT_SANDBOX_COMMAND_TIMEOUT_S;
+      // The Vercel backend takes opts.timeoutMs; this one had no deadline at
+      // all, so a command that never returns leaves the tool call outstanding
+      // forever and the session emits nothing until something far upstream
+      // gives up. The elapsed check distinguishes our own kill from a command
+      // that happens to exit 124 on its own.
+      //
+      // The message is addressed to the model, not the operator: a rescue the
+      // agent never sees teaches it nothing, and an agent told WHY its command
+      // died starts bounding its own.
       const wrapped =
         `echo "$$" > ${shellQuote(pidFilePath)}; ` +
-        `bash -lc ${shellQuote(options.command)}; ` +
-        `status=$?; rm -f ${shellQuote(pidFilePath)}; exit $status`;
+        "__t0=$SECONDS; " +
+        `timeout -k 10s ${timeoutSeconds}s bash -lc ${shellQuote(options.command)}; ` +
+        "status=$?; " +
+        `if [ $status -eq 124 ] && [ $((SECONDS-__t0)) -ge ${timeoutSeconds} ]; then ` +
+        `echo "[eve-sandbox] command exceeded ${timeoutSeconds}s and was killed. ` +
+        "Nothing is hanging any more: treat this as the command failing, not as " +
+        "a transient error. Bound it yourself (curl --max-time, timeout N ...), " +
+        'run it in the background, or find another way to get the same evidence." >&2; ' +
+        "fi; " +
+        `rm -f ${shellQuote(pidFilePath)}; exit $status`;
       args.push(containerIdentity, "bash", "-c", wrapped);
 
       const child = cli.stream(args, { signal: options.abortSignal });
