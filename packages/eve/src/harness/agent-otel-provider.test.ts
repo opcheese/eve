@@ -85,7 +85,11 @@ async function emitAttempt(input: {
       finishReason: "tool-calls",
       performance: { responseTimeMs: 10 },
       responseId: "response-1",
-      usage: { inputTokens: 10, outputTokens: 5 },
+      usage: {
+        inputTokenDetails: { cacheReadTokens: 4, cacheWriteTokens: 2, noCacheTokens: 4 },
+        inputTokens: 10,
+        outputTokens: 5,
+      },
     },
   ]);
   await Reflect.apply(bridge.onToolExecutionStart!, bridge, [
@@ -193,6 +197,9 @@ describe("createAgentOtelInstrumentation", () => {
       "agent.root.session.id": "session-1",
       "agent.usage.input_tokens": 10,
       "agent.usage.output_tokens": 5,
+      "agent.usage.cache_read_tokens": 4,
+      "agent.usage.cache_write_tokens": 2,
+      "agent.usage.no_cache_input_tokens": 4,
     });
     expect(action.attributes).toMatchObject({
       "agent.action.kind": "tool",

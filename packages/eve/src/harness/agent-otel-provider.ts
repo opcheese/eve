@@ -464,13 +464,33 @@ function modelSpanName(operationName: string): string {
 
 function setUsage(
   span: Span,
-  usage: { readonly inputTokens?: number; readonly outputTokens?: number },
+  usage: {
+    readonly inputTokenDetails?: {
+      readonly cacheReadTokens?: number;
+      readonly cacheWriteTokens?: number;
+      readonly noCacheTokens?: number;
+    };
+    readonly inputTokens?: number;
+    readonly outputTokens?: number;
+  },
 ): void {
   if (usage.inputTokens !== undefined) {
     span.setAttribute("agent.usage.input_tokens", usage.inputTokens);
   }
   if (usage.outputTokens !== undefined) {
     span.setAttribute("agent.usage.output_tokens", usage.outputTokens);
+  }
+  // Cached tokens price differently from plain input, so keep the split.
+  // Only present when the provider reports details — others emit nothing.
+  const details = usage.inputTokenDetails;
+  if (details?.noCacheTokens !== undefined) {
+    span.setAttribute("agent.usage.no_cache_input_tokens", details.noCacheTokens);
+  }
+  if (details?.cacheReadTokens !== undefined) {
+    span.setAttribute("agent.usage.cache_read_tokens", details.cacheReadTokens);
+  }
+  if (details?.cacheWriteTokens !== undefined) {
+    span.setAttribute("agent.usage.cache_write_tokens", details.cacheWriteTokens);
   }
 }
 
