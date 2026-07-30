@@ -127,6 +127,8 @@ export default defineSelfModifyingAgent({
 
 The `development: true` literal is required as an explicit acknowledgement. `description` is parent-facing: it tells the root when to delegate. `instructions` is child-facing: it tells selfmod how to perform work after delegation. The default description tells the root to delegate source-change requests immediately, and eve also adds a development-only root instruction not to inspect or verify authored source with the root's shell and file tools before or after delegation. The root sandbox remains available for unrelated work.
 
+To enable the default source editor without adding a subagent file, start local development with `eve dev --allow-source-editing`. The flag affects only that development process and is rejected for remote `eve dev --url` sessions.
+
 In local development, `selfmod` can inspect `/workspace`, which maps directly to the real authored agent directory, but it receives no direct `bash` or `write_file` capability. Changes use a two-tool protocol instead:
 
 1. `propose_edits` validates and records one complete set of file creations, exact text replacements, and deletions without writing anything.
