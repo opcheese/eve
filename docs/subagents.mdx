@@ -130,7 +130,7 @@ The `development: true` literal is required as an explicit acknowledgement. `des
 In local development, `selfmod` can inspect `/workspace`, which maps directly to the real authored agent directory, but it receives no direct `bash` or `write_file` capability. Changes use a two-tool protocol instead:
 
 1. `propose_edits` validates and records one complete set of file creations, exact text replacements, and deletions without writing anything.
-2. `finalize_edits` receives the returned proposal ID and requires human approval. Approval applies the exact stored changes only if every affected file still matches the version inspected during proposal; denial leaves the tree untouched.
+2. `apply_edits` receives the returned proposal ID and requires human approval. eve loads the exact stored changes for a scrollable, file-by-file diff preview. Approval applies them only if every affected file still matches the version inspected during proposal; denial leaves the tree untouched.
 
 Approved writes flow through the existing development watcher. The current turn stays on its original runtime generation, and the next turn uses a successfully rebuilt generation. Invalid edits leave the previous generation serving and appear as rebuild errors in the `eve dev` output. Descendant approval events are proxied to the root session, so its channel presents the decision as it does other tool approvals.
 
