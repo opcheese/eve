@@ -64,6 +64,14 @@ import { parseJsonObject, type JsonObject } from "#shared/json.js";
 const log = createLogger("eve.channel");
 
 /**
+ * How often an otherwise silent session stream emits an empty line.
+ *
+ * Only has to be comfortably below the shortest client-side inactivity budget;
+ * the exact value is not delicate. Overridable with `EVE_STREAM_HEARTBEAT_MS`.
+ */
+const DEFAULT_STREAM_HEARTBEAT_MS = 20_000;
+
+/**
  * Event-handler channel context exposed by `eveChannel({ events })`. The default eve HTTP channel
  * has no platform-specific state, so handlers receive optional continuation routing here and the
  * `SessionContext` third argument from {@link ChannelEvents}.
@@ -1108,13 +1116,45 @@ function parseStartIndex(request: Request): number | undefined | Response {
 
 function serializeAsNdjson(events: ReadableStream<unknown>): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
+  const heartbeatMs =
+    Number(process.env.EVE_STREAM_HEARTBEAT_MS) > 0
+      ? Number(process.env.EVE_STREAM_HEARTBEAT_MS)
+      : DEFAULT_STREAM_HEARTBEAT_MS;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
   return events.pipeThrough(
     new TransformStream<unknown, Uint8Array>({
       start(controller) {
+        // Flush the response head immediately, then keep the connection warm.
+        //
+        // A session emits no events on its own stream while a subagent runs, and
+        // nothing here writes until an event exists — so a client that connects
+        // during a long child turn receives no response head at all. Its
+        // transport gives up before the child finishes, and every reconnect
+        // repeats the same wait, because a resume cannot succeed while the
+        // session is legitimately quiet.
+        //
+        // An empty line is dropped by every NDJSON reader, this package's own
+        // parseNdjsonStream included, so it advances no cursor and shifts no
+        // event index. That is what makes it safe to send at any time.
         controller.enqueue(encoder.encode("\n"));
+        heartbeat = setInterval(() => {
+          try {
+            controller.enqueue(encoder.encode("\n"));
+          } catch {
+            // Cancelled under us. A disconnecting client cancels the readable
+            // rather than closing it, so flush() never runs on that path and
+            // this is the only place the interval can be reclaimed. Without it
+            // a long-lived host leaks one timer per dropped connection.
+            clearInterval(heartbeat);
+          }
+        }, heartbeatMs);
+        heartbeat.unref?.();
       },
       transform(event, controller) {
         controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+      },
+      flush() {
+        clearInterval(heartbeat);
       },
     }),
   );
