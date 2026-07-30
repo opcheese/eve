@@ -45,6 +45,13 @@ import { type ParsedCreateBody, validateMessageFreeCreate } from "#eve-channel/c
 
 const SESSION_STREAM_HEARTBEAT_MS = 10_000;
 const SESSION_STREAM_LEASE_MS = 60_000;
+/**
+ * How often an unleased session stream emits an empty line while silent.
+ *
+ * Only has to be comfortably below the shortest client-side inactivity budget;
+ * the exact value is not delicate. Overridable with `EVE_STREAM_HEARTBEAT_MS`.
+ */
+const DEFAULT_UNLEASED_STREAM_HEARTBEAT_MS = 20_000;
 
 /** Replay-stable identity for one authenticated create operation. */
 export async function deriveOperationContinuationToken(input: {
@@ -658,10 +665,13 @@ function serializeAsNdjson(
   let eventCount = 0;
   let heartbeat: ReturnType<typeof setTimeout> | undefined;
   let lease: ReturnType<typeof setTimeout> | undefined;
+  let keepWarm: ReturnType<typeof setInterval> | undefined;
 
   const clearTimers = () => {
     clearTimeout(heartbeat);
     clearTimeout(lease);
+    clearInterval(keepWarm);
+    keepWarm = undefined;
     heartbeat = undefined;
     lease = undefined;
   };
@@ -696,6 +706,26 @@ function serializeAsNdjson(
         controller.terminate();
       } else if (leased) {
         startLease(controller);
+      } else {
+        // A client that did not negotiate a lease still needs bytes while the
+        // session is quiet (a subagent running, an ask parked): without them
+        // its transport gives up and every reconnect repeats the same wait.
+        // An empty line is dropped by every NDJSON reader, so it advances no
+        // cursor and shifts no event index.
+        const configured = Number(process.env.EVE_STREAM_HEARTBEAT_MS);
+        keepWarm = setInterval(
+          () => {
+            try {
+              controller.enqueue(encoder.encode("\n"));
+            } catch {
+              // Cancelled under us: a disconnecting client cancels the readable
+              // rather than closing it, so flush() never runs on that path.
+              clearTimers();
+            }
+          },
+          configured > 0 ? configured : DEFAULT_UNLEASED_STREAM_HEARTBEAT_MS,
+        );
+        keepWarm.unref?.();
       }
     },
     transform(event, controller) {

@@ -133,15 +133,26 @@ describe("createSessionStreamResponse", () => {
     const reader = response.body!.getReader();
     await reader.read();
 
-    let settled = false;
-    const pending = reader.read().then((result) => {
-      settled = true;
-      return result;
-    });
+    // Never ended and never given a lease-ended control line. The only bytes it
+    // may see are the empty-line heartbeats, which keep a silent connection warm.
+    let ended = false;
+    let received = "";
+    const decoder = new TextDecoder();
+    const pump = (async () => {
+      for (;;) {
+        const result = await reader.read();
+        if (result.done) {
+          ended = true;
+          return;
+        }
+        received += decoder.decode(result.value);
+      }
+    })();
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(settled).toBe(false);
+    expect(ended).toBe(false);
+    expect(received.trim()).toBe("");
     await reader.cancel();
-    await pending;
+    await pump;
   });
 
   it("cancels the durable source once a tail-indexed read reaches the tail", async () => {
@@ -189,5 +200,24 @@ describe("createSessionStreamResponse", () => {
     await reader.cancel();
 
     await vi.waitFor(() => expect(cancelled()).toBe(true));
+  });
+});
+
+describe("createSessionStreamResponse without a lease", () => {
+  it("emits an empty line every heartbeat interval while the session is quiet", async () => {
+    vi.useFakeTimers();
+    const events = new ReadableStream();
+    const request = new Request("https://eve.test/eve/v1/session/session_1/stream");
+
+    const response = await createSessionStreamResponse(request, stubSession(events));
+    const reader = response.body!.getReader();
+
+    await expect(reader.read()).resolves.toEqual({ done: false, value: encoder.encode("\n") });
+    for (let beat = 0; beat < 3; beat += 1) {
+      const next = reader.read();
+      await vi.advanceTimersByTimeAsync(20_000);
+      await expect(next).resolves.toEqual({ done: false, value: encoder.encode("\n") });
+    }
+    await reader.cancel();
   });
 });
