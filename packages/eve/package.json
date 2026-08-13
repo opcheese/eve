@@ -658,7 +658,7 @@
   },
   "peerDependencies": {
     "@opentelemetry/api": "^1.0.0",
-    "ai": "catalog:",
+    "ai": "^7.0.137",
     "braintrust": "^3.0.0",
     "chat": "^4.41.0",
     "dd-trace": "^6.13.0",
