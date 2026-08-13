@@ -471,7 +471,7 @@
   },
   "peerDependencies": {
     "@opentelemetry/api": "^1.0.0",
-    "ai": "catalog:",
+    "ai": "^7.0.58",
     "braintrust": "^3.0.0",
     "just-bash": "^3.1.0",
     "microsandbox": "^0.5.0"
