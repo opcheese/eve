@@ -611,24 +611,79 @@ function streamEventLimit(
   return Math.max(0, tailIndex - resolvedStartIndex + 1);
 }
 
+/**
+ * How often an otherwise silent session stream emits an empty line.
+ *
+ * Only has to be comfortably below the shortest client-side inactivity budget;
+ * the exact value is not delicate. Overridable with `EVE_STREAM_HEARTBEAT_MS`.
+ */
+const DEFAULT_STREAM_HEARTBEAT_MS = 20_000;
+
 function serializeAsNdjson(
   events: ReadableStream<unknown>,
   signal: AbortSignal,
   eventLimit?: number,
 ): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
+  const heartbeatMs =
+    Number(process.env.EVE_STREAM_HEARTBEAT_MS) > 0
+      ? Number(process.env.EVE_STREAM_HEARTBEAT_MS)
+      : DEFAULT_STREAM_HEARTBEAT_MS;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  const stopHeartbeat = () => {
+    if (heartbeat === undefined) return;
+    clearInterval(heartbeat);
+    heartbeat = undefined;
+  };
   let eventCount = 0;
   const transform = new TransformStream<unknown, Uint8Array>({
     start(controller) {
+      // The empty line above flushes the response head; upstream has done that
+      // since 0.29.5. What it does NOT do is keep the connection warm.
+      //
+      // A session emits no events on its own stream while a subagent runs, so
+      // after the head there is silence for as long as the child turn lasts.
+      // The client's transport gives up, and every reconnect repeats the wait,
+      // because a resume cannot succeed while the session is legitimately
+      // quiet. An empty line is dropped by every NDJSON reader, this package's
+      // own parseNdjsonStream included, so it advances no cursor and shifts no
+      // event index — which is what makes it safe to send at any time.
       controller.enqueue(encoder.encode("\n"));
-      if (eventLimit === 0) controller.terminate();
+      if (eventLimit === 0) {
+        controller.terminate();
+        return;
+      }
+      heartbeat = setInterval(() => {
+        try {
+          controller.enqueue(encoder.encode("\n"));
+        } catch {
+          // Cancelled under us. A disconnecting client cancels the readable
+          // rather than closing it, so flush() never runs on that path.
+          // Without this a long-lived host leaks one timer per dropped
+          // connection.
+          stopHeartbeat();
+        }
+      }, heartbeatMs);
+      heartbeat.unref?.();
     },
     transform(event, controller) {
       controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
       eventCount += 1;
-      if (eventCount === eventLimit) controller.terminate();
+      if (eventCount === eventLimit) {
+        // Terminating ends the stream, so the beat must stop with it — this
+        // path did not exist when the patch was first written.
+        stopHeartbeat();
+        controller.terminate();
+      }
+    },
+    flush() {
+      stopHeartbeat();
     },
   });
+  // The fourth reclaim site, and new at 0.47.3: the stream is driven by
+  // pipeTo(signal), whose rejection is swallowed below, so an aborted request
+  // reaches neither flush() nor the enqueue throw.
+  signal.addEventListener("abort", stopHeartbeat, { once: true });
   void events.pipeTo(transform.writable, { signal }).catch(() => {});
   return transform.readable;
 }
